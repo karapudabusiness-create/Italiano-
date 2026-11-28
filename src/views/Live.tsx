@@ -82,7 +82,7 @@ export function Live({ onExit }: { onExit: () => void }) {
         `Wymyśl krótką sytuację do rozmowy po włosku. ${description?.trim() ? `Uczeń opisał ją tak: "${seed}".` : `Miejsce: ${seed}.`}
 Dopasuj ją do poziomu ucznia i przerobionych tematów. Ma być konkretny cel do osiągnięcia i jedna niespodziewana komplikacja w trakcie (np. brak miejsc, pomyłka, zmiana planów).
 JSON: {"title":"krótki tytuł po polsku","situation_pl":"2 zdania po polsku: gdzie jesteś i co się dzieje","goal_pl":"cel ucznia, 1 zdanie po polsku","role":"kim jesteś Ty (AI), po polsku, z charakterem","opening_it":"Twoja pierwsza kwestia po włosku, 1–2 krótkie zdania, kończy się pytaniem","twist":"komplikacja, po polsku"}`,
-        { tier: 'quick', maxTokens: 500 },
+        { tier: 'quick', maxTokens: 900 },
       );
       setScenario(s);
     } catch (e) {
@@ -245,8 +245,10 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
         {err && <p className="error">{err}</p>}
         <div className="card scenario">
           <p className="eyebrow">Sytuacja</p>
-          {busy || !scenario ? (
+          {busy ? (
             <p className="muted">AI wymyśla sytuację…</p>
+          ) : !scenario ? (
+            <p className="muted">Nie udało się przygotować sytuacji. Kliknij „Losuj inną”, żeby spróbować ponownie.</p>
           ) : (
             <>
               <h3 className="h3">{scenario.title}</h3>

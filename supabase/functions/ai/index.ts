@@ -24,8 +24,50 @@ interface Body {
   stream?: boolean;
 }
 
+interface ApiResult {
+  ok: boolean;
+  status: number;
+  text: string;
+  stopReason?: string;
+  blocks: string[];
+  error?: string;
+}
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+/** Jedno zapytanie (bez strumienia). noThinking: jawnie wyłącza rozumowanie modelu, żeby limit tokenów szedł na odpowiedź. */
+async function callApi(key: string, payload: Record<string, unknown>, noThinking: boolean): Promise<ApiResult> {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify(noThinking ? { ...payload, thinking: { type: 'disabled' } } : payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  const content = (data.content ?? []) as { type: string; text?: string }[];
+  return {
+    ok: res.ok,
+    status: res.status,
+    text: content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join(''),
+    stopReason: data.stop_reason,
+    blocks: content.map((b) => b.type),
+    error: data?.error?.message,
+  };
+}
+
+/**
+ * Odpowiedź z zabezpieczeniem przed pustym wynikiem: jeśli model zużył limit tokenów zanim napisał tekst
+ * (np. na wewnętrzne rozumowanie), ponawiamy z większym limitem i wyłączonym rozumowaniem.
+ */
+async function complete(key: string, payload: Record<string, unknown>): Promise<ApiResult> {
+  let r = await callApi(key, payload, false);
+  if (!r.ok || r.text.trim()) return r;
+  const bigger = { ...payload, max_tokens: Math.min(Number(payload.max_tokens) * 4, 8000) };
+  r = await callApi(key, bigger, true);
+  // model może nie przyjmować parametru thinking — wtedy sam większy limit
+  if (!r.ok && r.status === 400) r = await callApi(key, bigger, false);
+  return r;
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -53,23 +95,20 @@ Deno.serve(async (req) => {
   }
   if (!Array.isArray(body.messages) || !body.messages.length) return json(400, { error: 'Brak wiadomości.' });
 
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'x-api-key': key,
-      'anthropic-version': '2023-06-01',
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: MODELS[body.tier ?? 'default'] ?? MODELS.default,
-      max_tokens: Math.min(body.maxTokens ?? 1200, 8000),
-      system: body.system,
-      messages: body.messages.slice(-30).map((m) => ({ role: m.role, content: String(m.content).slice(0, 8000) })),
-      stream: !!body.stream,
-    }),
-  });
+  const model = MODELS[body.tier ?? 'default'] ?? MODELS.default;
+  const payload: Record<string, unknown> = {
+    model,
+    max_tokens: Math.min(body.maxTokens ?? 1200, 8000),
+    system: body.system,
+    messages: body.messages.slice(-30).map((m) => ({ role: m.role, content: String(m.content).slice(0, 8000) })),
+  };
 
   if (body.stream) {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ ...payload, stream: true }),
+    });
     if (!res.ok || !res.body) {
       const err = await res.json().catch(() => ({}));
       return json(res.status || 502, { error: err?.error?.message ?? 'Błąd API Claude.' });
@@ -81,6 +120,7 @@ Deno.serve(async (req) => {
     const out = new ReadableStream({
       async start(controller) {
         let buf = '';
+        let gotText = false;
         try {
           for (;;) {
             const { done, value } = await reader.read();
@@ -93,11 +133,19 @@ Deno.serve(async (req) => {
               if (!line.startsWith('data:')) continue;
               try {
                 const ev = JSON.parse(line.slice(5));
-                if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') controller.enqueue(enc.encode(ev.delta.text));
+                if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
+                  gotText = true;
+                  controller.enqueue(enc.encode(ev.delta.text));
+                }
               } catch {
                 /* niepełna linia — pomijamy */
               }
             }
+          }
+          // strumień bez tekstu (np. limit zużyty na rozumowanie) — dopytujemy zwykłym zapytaniem
+          if (!gotText) {
+            const r = await complete(key, payload);
+            if (r.text.trim()) controller.enqueue(enc.encode(r.text));
           }
         } finally {
           controller.close();
@@ -107,11 +155,9 @@ Deno.serve(async (req) => {
     return new Response(out, { headers: { ...CORS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' } });
   }
 
-  const data = await res.json();
-  if (!res.ok) return json(res.status, { error: data?.error?.message ?? 'Błąd API Claude.' });
-  const text = (data.content ?? [])
-    .filter((b: { type: string }) => b.type === 'text')
-    .map((b: { text: string }) => b.text)
-    .join('');
-  return json(200, { text });
+  const r = await complete(key, payload);
+  if (!r.ok) return json(r.status, { error: r.error ?? 'Błąd API Claude.' });
+  if (!r.text.trim())
+    return json(502, { error: `Model nie zwrócił tekstu (${model}, powód: ${r.stopReason ?? '?'}, bloki: ${r.blocks.join(', ') || 'brak'}).` });
+  return json(200, { text: r.text });
 });
