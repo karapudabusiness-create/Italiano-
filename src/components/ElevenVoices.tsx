@@ -103,24 +103,28 @@ export function ElevenVoices() {
       )}
       {err && <p className="small muted">{err}</p>}
       {!voices && !err && <p className="small muted">Ładuję głosy…</p>}
-      {groups.map(([title, list]) => (
-        <div key={title} className="voice-group">
-          <p className="small muted">{title}</p>
-          <ul className="voices">
-            {list.map((v) => (
-              <li key={v.id} className={v.id === current ? 'on' : ''}>
-                <button className="voice-pick" onClick={() => choose(v.id)} aria-pressed={v.id === current}>
-                  <b>{v.name}</b>
-                  {v.desc && <span className="small muted">{v.desc}</span>}
-                </button>
-                <button className="btn small ghost" onClick={() => sample(v.id)} disabled={!!playing} aria-label={`Posłuchaj głosu ${v.name}`}>
-                  {playing === v.id ? '…' : '▶'}
-                </button>
-              </li>
+      {voices && voices.length > 0 && (
+        <div className="voice-row">
+          <label className="sr-only" htmlFor="eleven-voice">
+            Głos
+          </label>
+          <select id="eleven-voice" value={current} onChange={(e) => choose(e.target.value)}>
+            {groups.map(([title, list]) => (
+              <optgroup key={title} label={title}>
+                {list.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                    {v.desc ? ` · ${v.desc}` : ''}
+                  </option>
+                ))}
+              </optgroup>
             ))}
-          </ul>
+          </select>
+          <button className="btn small" onClick={() => current && sample(current)} disabled={!!playing || !current} aria-label="Posłuchaj wybranego głosu">
+            {playing ? '…' : '▶ Próbka'}
+          </button>
         </div>
-      ))}
+      )}
       <p className="small muted">Głos: ElevenLabs (elevenlabs.io). Każda próbka i odpowiedź nagrywa się raz, potem odtwarza się z pamięci bez zużywania limitu.</p>
     </section>
   );
