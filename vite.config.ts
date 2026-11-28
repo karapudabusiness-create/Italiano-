@@ -1,0 +1,40 @@
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+// Aplikacja jest serwowana z GitHub Pages pod /Italiano-/
+export default defineConfig({
+  base: '/Italiano-/',
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icon.svg'],
+      manifest: {
+        name: 'Italiano — nauka włoskiego',
+        short_name: 'Italiano',
+        description: 'Nauka włoskiego z adaptacyjnymi powtórkami i AI',
+        lang: 'pl',
+        theme_color: '#1d4fa0',
+        background_color: '#f7f6f1',
+        display: 'standalone',
+        orientation: 'portrait',
+        icons: [
+          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        navigateFallback: 'index.html',
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'fonts', expiration: { maxEntries: 20, maxAgeSeconds: 31536000 } },
+          },
+        ],
+      },
+    }),
+  ],
+});

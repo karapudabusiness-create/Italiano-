@@ -1,0 +1,176 @@
+import type { Card } from './catalog';
+import { isNoun, splitArticle } from './catalog';
+import type { CardState } from './srs';
+import { isDue } from './srs';
+import type { Progress } from './progress';
+
+export type Mode =
+  | 'intro' // prezentacja nowej karty
+  | 'mcIt' // widzisz IT → wybierasz PL
+  | 'mcPl' // widzisz PL → wybierasz IT
+  | 'listen' // słyszysz IT → wybierasz PL
+  | 'typePl' // PL → wpisz IT
+  | 'article' // wybierz rodzajnik
+  | 'cloze' // luka w zdaniu
+  | 'order' // ułóż zdanie
+  | 'dict' // dyktando
+  | 'speak' // powiedz na głos
+  | 'cjMc' // wybierz formę czasownika
+  | 'cjType' // wpisz formę
+  | 'trMc' // ES → wybierz IT
+  | 'trType' // ES → wpisz IT
+  | 'ffMc' // fałszywy przyjaciel: co znaczy?
+  | 'ffType'; // PL → wpisz włoskie słowo
+
+export interface Task {
+  cardId: string;
+  mode: Mode;
+  person?: number; // dla odmiany
+  isNew?: boolean;
+  retry?: number;
+}
+
+export type SessionKind = 'rev' | 'new' | 'quick' | 'weak' | 'test';
+
+export interface Caps {
+  tts: boolean;
+}
+
+const pick = <T,>(xs: T[], rnd = Math.random) => xs[Math.floor(rnd() * xs.length)];
+
+export function clozeTarget(card: Card): string | null {
+  if (!card.exIt) return null;
+  const core = splitArticle(card.it.split(' / ')[0]).core.replace(/[?!…]/g, '').trim();
+  if (!core || core.split(' ').length > 3) return null;
+  const idx = card.exIt.toLowerCase().indexOf(core.toLowerCase());
+  return idx >= 0 ? card.exIt.slice(idx, idx + core.length) : null;
+}
+
+export function orderable(card: Card) {
+  const n = card.exIt?.split(/\s+/).length ?? 0;
+  return n >= 3 && n <= 9;
+}
+
+/** Drabina trudności: im wyżej karta, tym bardziej produktywne ćwiczenie */
+export function pickMode(card: Card, st: CardState | undefined, caps: Caps, rnd = Math.random): Mode {
+  const stage = st?.stage ?? 0;
+  if (card.kind === 'cj') return stage <= 1 ? 'cjMc' : 'cjType';
+  if (card.kind === 'tr') return stage <= 1 ? 'trMc' : 'trType';
+  if (card.kind === 'ff') return stage <= 2 ? 'ffMc' : 'ffType';
+
+  const options: Mode[] = [];
+  if (stage <= 1) {
+    options.push('mcIt', 'mcPl');
+    if (caps.tts) options.push('listen');
+  } else if (stage === 2) {
+    options.push('typePl', 'typePl', 'mcPl');
+    if (isNoun(card)) options.push('article');
+  } else if (stage === 3) {
+    options.push('typePl');
+    if (clozeTarget(card)) options.push('cloze', 'cloze');
+    if (orderable(card)) options.push('order');
+    if (isNoun(card)) options.push('article');
+  } else {
+    options.push('typePl', 'speak');
+    if (clozeTarget(card)) options.push('cloze');
+    if (caps.tts) options.push('dict');
+    if (orderable(card)) options.push('order');
+  }
+  return pick(options, rnd);
+}
+
+export const PRODUCTIVE: Mode[] = ['typePl', 'cloze', 'dict', 'speak', 'cjType', 'trType', 'ffType'];
+
+interface BuildArgs {
+  kind: SessionKind;
+  cards: Map<string, Card>;
+  order: string[]; // kolejność wprowadzania (odblokowane jednostki)
+  progress: Progress;
+  caps: Caps;
+  newLeft: number;
+  unitId?: string; // gdy uczeń wybrał konkretną lekcję
+  weakCardIds?: string[];
+  now?: number;
+}
+
+export function buildSession(a: BuildArgs): Task[] {
+  const now = a.now ?? Date.now();
+  const P = a.progress.cards;
+  const known = (id: string) => P[id];
+  const dueIds = Object.keys(P)
+    .filter((id) => a.cards.has(id) && isDue(P[id], now))
+    .sort((x, y) => P[x].due - P[y].due);
+  const task = (id: string, isNew = false): Task => {
+    const card = a.cards.get(id)!;
+    const st = known(id);
+    const mode = isNew ? 'intro' : pickMode(card, st, a.caps);
+    return { cardId: id, mode, isNew, person: card.kind === 'cj' ? Math.floor(Math.random() * 6) : undefined };
+  };
+
+  if (a.kind === 'rev') return dueIds.slice(0, 30).map((id) => task(id));
+  if (a.kind === 'quick') {
+    const pool = dueIds.length >= 10 ? dueIds : [...dueIds, ...shuffle(Object.keys(P).filter((id) => a.cards.has(id) && !dueIds.includes(id)))];
+    return pool.slice(0, 10).map((id) => task(id));
+  }
+  if (a.kind === 'weak') {
+    const ids = (a.weakCardIds ?? [])
+      .concat(
+        Object.keys(P)
+          .filter((id) => a.cards.has(id))
+          .sort((x, y) => P[y].lapses - P[x].lapses || P[y].d - P[x].d),
+      )
+      .filter((v, i, arr) => arr.indexOf(v) === i)
+      .slice(0, 14);
+    return ids.map((id) => task(id));
+  }
+  if (a.kind === 'test') {
+    const pool = shuffle(Object.keys(P).filter((id) => a.cards.has(id) && P[id].stage >= 2)).slice(0, 20);
+    return pool.map((id) => {
+      const card = a.cards.get(id)!;
+      const mode: Mode =
+        card.kind === 'cj' ? 'cjType' : card.kind === 'tr' ? 'trType' : card.kind === 'ff' ? 'ffType' : clozeTarget(card) && Math.random() < 0.4 ? 'cloze' : 'typePl';
+      return { cardId: id, mode, person: card.kind === 'cj' ? Math.floor(Math.random() * 6) : undefined };
+    });
+  }
+
+  // 'new': nowe karty + przeplatane powtórki
+  const scope = a.unitId ? a.order.filter((id) => a.cards.get(id)?.unit === a.unitId) : a.order;
+  const fresh = scope.filter((id) => !P[id]).slice(0, Math.min(8, a.newLeft));
+  const reviews = dueIds.slice(0, 6).map((id) => task(id));
+  const out: Task[] = [];
+  fresh.forEach((id, i) => {
+    out.push(task(id, true));
+    if (reviews[i]) out.push(reviews[i]);
+  });
+  out.push(...reviews.slice(fresh.length));
+  return out;
+}
+
+/** Co dać jako następne ćwiczenie dla świeżo wprowadzonej karty (w tej samej sesji) */
+export function followUp(card: Card, caps: Caps): Mode[] {
+  if (card.kind === 'cj') return ['cjMc', 'cjType'];
+  if (card.kind === 'tr') return ['trMc', 'trType'];
+  if (card.kind === 'ff') return ['ffMc'];
+  return [pick(caps.tts ? ['mcIt', 'listen'] : ['mcIt']), 'mcPl', 'typePl'];
+}
+
+export function shuffle<T>(xs: T[]): T[] {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** Jednostka odblokowana, gdy poprzednia jest wprowadzona w ≥ 80% */
+export function unlockedUnits(unitIds: string[], cards: Map<string, Card>, P: Progress['cards']) {
+  const res: string[] = [];
+  for (const u of unitIds) {
+    res.push(u);
+    const ids = [...cards.values()].filter((c) => c.unit === u).map((c) => c.id);
+    const seen = ids.filter((id) => P[id]).length;
+    if (!ids.length || seen / ids.length < 0.8) break;
+  }
+  return res;
+}

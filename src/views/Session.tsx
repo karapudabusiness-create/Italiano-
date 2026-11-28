@@ -1,0 +1,665 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Card } from '../engine/catalog';
+import { splitArticle } from '../engine/catalog';
+import { check, TAG_LABEL, type CheckResult, type ErrorTag } from '../engine/check';
+import { newCardState, review, type Rating } from '../engine/srs';
+import { buildSession, clozeTarget, followUp, shuffle, type Mode, type SessionKind, type Task } from '../engine/session';
+import { computePace } from '../engine/pace';
+import { PERSONS } from '../content/course';
+import { activity, getState, recordAnswer, resetActivity, updateProgress, updateToday, useApp } from '../lib/store';
+import { useCourse } from '../lib/useCourse';
+import { speak, listen, sttSupported, ttsSupported } from '../lib/speech';
+import { aiAvailable, ask, learnerContext } from '../lib/ai';
+import type { ActivityKind } from '../engine/progress';
+import { Note } from '../components/Note';
+import { TEMP_CARDS } from './aiTasks';
+
+interface Props {
+  kind: SessionKind;
+  unitId?: string;
+  presetTasks?: Task[];
+  onClose: () => void;
+}
+
+const ACT: Record<SessionKind, ActivityKind> = { rev: 'rev', new: 'new', quick: 'quick', weak: 'rev', test: 'rev' };
+const TITLE: Record<SessionKind, string> = {
+  rev: 'Powtórki',
+  new: 'Nowa lekcja',
+  quick: 'Szybkie 5 minut',
+  weak: 'Słabe punkty',
+  test: 'Test tygodniowy',
+};
+
+export interface Answer extends CheckResult {
+  given: string;
+}
+
+export function SessionView({ kind, unitId, presetTasks, onClose }: Props) {
+  const course = useCourse();
+  const caps = useMemo(() => ({ tts: ttsSupported() }), []);
+  const rate = useApp((s) => s.progress.settings.ttsRate);
+  const [queue, setQueue] = useState<Task[] | null>(null);
+  const [idx, setIdx] = useState(0);
+  const [ans, setAns] = useState<Answer | null>(null);
+  const [noteUnit, setNoteUnit] = useState<string | null>(null);
+  const [stats, setStats] = useState({ n: 0, ok: 0, tags: {} as Partial<Record<ErrorTag, number>>, wrong: [] as string[] });
+  const started = useRef(Date.now());
+  const scored = useRef(new Set<string>());
+  const act = ACT[kind];
+
+  useEffect(() => {
+    resetActivity();
+    activity(act);
+    const p = getState().progress;
+    const pace = computePace(p, getState().logs);
+    const tasks =
+      presetTasks ??
+      buildSession({ kind, cards: course.cards, order: course.order, progress: p, caps, newLeft: pace.left, unitId });
+    setQueue(tasks);
+    // notatka gramatyczna przy pierwszym wejściu w jednostkę
+    const firstNew = tasks.find((t) => t.isNew);
+    if (firstNew) {
+      const u = course.cards.get(firstNew.cardId)?.unit;
+      if (u && !p.notesSeen[u]) setNoteUnit(u);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!queue) return null;
+  const task = queue[idx];
+  const card = task ? (course.cards.get(task.cardId) ?? TEMP_CARDS.get(task.cardId)) : undefined;
+  const done = !task || !card;
+
+  function insertAt(pos: number, t: Task) {
+    setQueue((q) => {
+      const c = [...(q ?? [])];
+      c.splice(Math.min(pos, c.length), 0, t);
+      return c;
+    });
+  }
+
+  function introduce(c: Card) {
+    activity(act);
+    if (!getState().progress.cards[c.id]) {
+      updateProgress((p) => {
+        p.cards[c.id] = newCardState(Date.now());
+      });
+      updateToday((d) => {
+        d.newCards++;
+      });
+    }
+    const f = followUp(c, caps);
+    f.forEach((mode, i) => insertAt(idx + 1 + i * 3, { cardId: c.id, mode, person: task.person }));
+    setIdx((i) => i + 1);
+  }
+
+  function onAnswer(a: Answer) {
+    activity(act);
+    setAns(a);
+    if (!card) return;
+    recordAnswer(a.ok, a.tags);
+    setStats((s) => {
+      const tags = { ...s.tags };
+      if (!a.ok) a.tags.forEach((t) => (tags[t] = (tags[t] ?? 0) + 1));
+      return { n: s.n + 1, ok: s.ok + (a.ok ? 1 : 0), tags, wrong: a.ok ? s.wrong : [...s.wrong, card.id] };
+    });
+    if (kind !== 'test' && !card.id.startsWith('aiq:')) {
+      const now = Date.now();
+      updateProgress((p) => {
+        const prev = p.cards[card.id] ?? newCardState(now);
+        if (!scored.current.has(card.id) || !a.ok) {
+          p.cards[card.id] = review(prev, a.rating as Rating, now);
+          scored.current.add(card.id);
+        } else {
+          // kolejne trafienie w tej samej sesji: tylko awans na drabinie, bez sztucznego wydłużania odstępu
+          p.cards[card.id] = { ...prev, stage: Math.min(3, prev.stage + 1) };
+        }
+      });
+    }
+    if (!a.ok && (task.retry ?? 0) < 2) insertAt(idx + 3, { ...task, retry: (task.retry ?? 0) + 1, isNew: false });
+  }
+
+  function next() {
+    activity(act);
+    setAns(null);
+    setIdx((i) => i + 1);
+  }
+
+  if (noteUnit) {
+    const u = course.units.find((x) => x.id === noteUnit)!;
+    return (
+      <Shell title={TITLE[kind]} progress={0} onClose={onClose}>
+        <div className="pad">
+          <p className="eyebrow">Nowy temat</p>
+          <h2 className="h2">{u.title}</h2>
+          <p className="muted">{u.sub}</p>
+          <Note unit={u} />
+        </div>
+        <Footer>
+          <button
+            className="btn primary"
+            onClick={() => {
+              updateProgress((p) => {
+                p.notesSeen[noteUnit] = true;
+              });
+              setNoteUnit(null);
+              activity(act);
+            }}
+          >
+            Rozumiem, ćwiczymy
+          </button>
+        </Footer>
+      </Shell>
+    );
+  }
+
+  if (done) {
+    return (
+      <Summary
+        kind={kind}
+        stats={stats}
+        empty={queue.length === 0}
+        minutes={Math.round((Date.now() - started.current) / 60000)}
+        onClose={onClose}
+        cards={course.cards}
+      />
+    );
+  }
+
+  const pct = (idx / queue.length) * 100;
+  return (
+    <Shell title={TITLE[kind]} progress={pct} onClose={onClose} counter={`${idx + 1}/${queue.length}`}>
+      <div className="pad" key={idx}>
+        {task.mode === 'intro' ? (
+          <Intro card={card} rate={rate} onNext={() => introduce(card)} />
+        ) : (
+          <Exercise card={card} task={task} course={course.cards} rate={rate} disabled={!!ans} onAnswer={onAnswer} />
+        )}
+        {ans && <Feedback a={ans} card={card} rate={rate} unitTitles={course.unitTitles} cards={course.cards} />}
+      </div>
+      {ans && (
+        <Footer>
+          <button className="btn primary" onClick={next} autoFocus>
+            Dalej
+          </button>
+        </Footer>
+      )}
+    </Shell>
+  );
+}
+
+function Shell(p: { title: string; progress: number; counter?: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="sess">
+      <div className="sess-top">
+        <button className="iconbtn" onClick={p.onClose} aria-label="Zamknij">
+          ✕
+        </button>
+        <div className="bar">
+          <i style={{ width: `${p.progress}%` }} />
+        </div>
+        <span className="counter">{p.counter}</span>
+      </div>
+      <div className="sess-body">{p.children}</div>
+    </div>
+  );
+}
+
+function Footer({ children }: { children: React.ReactNode }) {
+  return <div className="sess-foot">{children}</div>;
+}
+
+function Speaker({ text, rate, big }: { text: string; rate: number; big?: boolean }) {
+  if (!ttsSupported()) return null;
+  return (
+    <button className={'speaker' + (big ? ' big' : '')} onClick={() => speak(text, rate)} aria-label="Odsłuchaj">
+      <svg viewBox="0 0 24 24" width={big ? 30 : 20} height={big ? 30 : 20}>
+        <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
+        <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />
+      </svg>
+    </button>
+  );
+}
+
+function Intro({ card, rate, onNext }: { card: Card; rate: number; onNext: () => void }) {
+  const showEs = useApp((s) => s.progress.settings.showEsHint);
+  useEffect(() => {
+    if (card.kind !== 'tr') void speak(card.kind === 'cj' ? card.forms!.join(', ') : card.it, rate);
+  }, [card, rate]);
+  return (
+    <div className="intro">
+      <p className="eyebrow">{card.kind === 'cj' ? `Odmiana · ${card.tense}` : card.kind === 'tr' ? `Most ES→IT · ${card.rule}` : card.kind === 'ff' ? 'Fałszywy przyjaciel' : 'Nowe'}</p>
+      {card.kind === 'cj' ? (
+        <>
+          <h2 className="word">{card.it}</h2>
+          <p className="trans">{card.pl}</p>
+          <table className="conj">
+            <tbody>
+              {card.forms!.map((f, i) => (
+                <tr key={i}>
+                  <td className="muted">{PERSONS[i]}</td>
+                  <td>
+                    <b>{f}</b>
+                  </td>
+                  {card.esForms && <td className="es">{card.esForms[i]}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : card.kind === 'tr' ? (
+        <>
+          <p className="es big">{card.es}</p>
+          <p className="arrow">↓ {card.rule}</p>
+          <h2 className="word">{card.it}</h2>
+          <p className="trans">{card.pl}</p>
+        </>
+      ) : card.kind === 'ff' ? (
+        <>
+          <h2 className="word">{card.it}</h2>
+          <p className="trans">= {card.pl}</p>
+          <p className="trap">
+            Uwaga: hiszpańskie <i>{card.es}</i> znaczy „{card.trapPl}”
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="row">
+            <h2 className="word">{card.it}</h2>
+            <Speaker text={card.it} rate={rate} />
+          </div>
+          <p className="trans">{card.pl}</p>
+          {showEs && <p className="es">ES: {card.es}</p>}
+          {card.exIt && (
+            <div className="example">
+              <div className="row">
+                <p>{card.exIt}</p>
+                <Speaker text={card.exIt} rate={rate} />
+              </div>
+              <p className="muted">{card.exPl}</p>
+            </div>
+          )}
+        </>
+      )}
+      <div className="sess-foot inline">
+        <button className="btn primary" onClick={onNext} autoFocus>
+          Zapamiętane, sprawdź mnie
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------
+// Ćwiczenia
+// ------------------------------------------------------------
+interface ExProps {
+  card: Card;
+  task: Task;
+  course: Map<string, Card>;
+  rate: number;
+  disabled: boolean;
+  onAnswer: (a: Answer) => void;
+}
+
+function distractors(card: Card, course: Map<string, Card>, field: 'it' | 'pl', n = 3) {
+  const same = [...course.values()].filter((c) => c.id !== card.id && c.kind === card.kind && c[field] !== card[field]);
+  const near = same.filter((c) => c.unit === card.unit);
+  const pool = shuffle(near.length >= n ? near : same);
+  const out: string[] = [];
+  for (const c of pool) {
+    if (!out.includes(c[field])) out.push(c[field]);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+function Exercise(p: ExProps) {
+  const { card, task } = p;
+  const m: Mode = task.mode;
+  if (m === 'mcIt' || m === 'listen') return <MC {...p} prompt={m === 'listen' ? null : card.it} audio={card.it} correct={card.pl} options={distractors(card, p.course, 'pl')} label={m === 'listen' ? 'Posłuchaj i wybierz znaczenie' : 'Co to znaczy?'} />;
+  if (m === 'mcPl') return <MC {...p} prompt={card.pl} correct={card.it} options={distractors(card, p.course, 'it')} label="Wybierz po włosku" />;
+  if (m === 'typePl')
+    return <Typed {...p} label="Napisz po włosku" prompt={card.pl} expected={card.it} es={[card.es]} audioAfter={card.it} />;
+  if (m === 'speak') return <Typed {...p} label="Powiedz na głos po włosku" prompt={card.pl} expected={card.it} es={[card.es]} mic audioAfter={card.it} />;
+  if (m === 'article') {
+    const { article, core } = splitArticle(card.it);
+    const opts = ['il', 'lo', "l'", 'la', 'i', 'gli', 'le'];
+    return <MC {...p} prompt={`___ ${core}`} sub={card.pl} correct={article!} options={opts.filter((o) => o !== article)} all label="Wybierz rodzajnik" tag="rodzajnik" />;
+  }
+  if (m === 'cloze') {
+    const target = clozeTarget(card)!;
+    const sentence = card.exIt!.replace(target, '_____');
+    return <Typed {...p} label="Uzupełnij lukę" prompt={sentence} sub={card.exPl} expected={target} es={[card.es]} audioAfter={card.exIt} />;
+  }
+  if (m === 'dict') {
+    const text = card.exIt ?? card.it;
+    return <Typed {...p} label="Dyktando: napisz, co słyszysz" prompt={null} expected={text} audioFirst={text} kind="listen" />;
+  }
+  if (m === 'order') return <Order {...p} />;
+  if (m === 'cjMc' || m === 'cjType') {
+    const i = task.person ?? 0;
+    const correct = card.forms![i];
+    const prompt = `${PERSONS[i]} · ${card.it}`;
+    const sub = `${card.pl}${card.tense && card.tense !== 'presente' ? ` · ${card.tense}` : ''}`;
+    if (m === 'cjMc')
+      return <MC {...p} prompt={prompt} sub={sub} correct={correct} options={shuffle(card.forms!.filter((f) => f !== correct)).slice(0, 3)} label="Wybierz formę" tag="odmiana" />;
+    return <Typed {...p} label="Odmień czasownik" prompt={prompt} sub={sub} expected={correct} es={card.esForms ? [card.esForms[i]] : []} kind="conj" audioAfter={correct} />;
+  }
+  if (m === 'trMc') return <MC {...p} prompt={card.es} sub={`hiszp. → włoski · ${card.rule}`} correct={card.it} options={distractors(card, p.course, 'it')} label="Przełóż z hiszpańskiego" />;
+  if (m === 'trType') return <Typed {...p} label="Przełóż z hiszpańskiego" prompt={card.es} sub={card.pl} expected={card.it} es={[card.es]} audioAfter={card.it} />;
+  if (m === 'ffMc')
+    return <MC {...p} prompt={card.it} correct={card.pl} options={[card.trapPl!, ...distractors(card, p.course, 'pl', 2)]} label="Co to znaczy po włosku?" tag="hiszpański" />;
+  if (m === 'ffType') return <Typed {...p} label="Napisz po włosku" prompt={card.pl} expected={card.it} es={[card.es]} />;
+  return null;
+}
+
+function MC(
+  p: ExProps & { prompt: string | null; sub?: string; audio?: string; correct: string; options: string[]; label: string; all?: boolean; tag?: ErrorTag },
+) {
+  // opcje losujemy raz na ćwiczenie — ponowny render po odpowiedzi nie może ich przetasować
+  const [opts] = useState(() => (p.all ? [p.correct, ...p.options].sort() : shuffle([p.correct, ...p.options.slice(0, 3)])));
+  const [picked, setPicked] = useState<string | null>(null);
+  const t0 = useRef(Date.now());
+  useEffect(() => {
+    if (p.audio && !p.prompt) void speak(p.audio, p.rate);
+  }, [p.audio, p.prompt, p.rate]);
+  const choose = (o: string) => {
+    if (picked) return;
+    setPicked(o);
+    const ok = o === p.correct;
+    const fast = Date.now() - t0.current < 5000;
+    p.onAnswer({
+      ok,
+      rating: ok ? (fast ? 3 : 2) : 1,
+      tags: ok ? [] : [p.tag ?? (p.task.mode === 'listen' ? 'ze słuchu' : 'słownictwo')],
+      expected: p.correct,
+      given: o,
+    });
+    if (p.audio && p.prompt) void speak(p.audio, p.rate);
+  };
+  return (
+    <div>
+      <p className="eyebrow">{p.label}</p>
+      {p.prompt ? (
+        <div className="row">
+          <h2 className="prompt">{p.prompt}</h2>
+          {p.audio && <Speaker text={p.audio} rate={p.rate} />}
+        </div>
+      ) : (
+        <div className="center">
+          <Speaker text={p.audio!} rate={p.rate} big />
+        </div>
+      )}
+      {p.sub && <p className="muted">{p.sub}</p>}
+      <div className={'choices' + (p.all ? ' grid' : '')}>
+        {opts.map((o) => (
+          <button
+            key={o}
+            className={'choice' + (picked ? (o === p.correct ? ' right' : o === picked ? ' wrong' : ' dim') : '')}
+            onClick={() => choose(o)}
+            disabled={!!picked}
+          >
+            {o}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const ACCENTS = ['à', 'è', 'é', 'ì', 'ò', 'ù', '’'];
+
+function Typed(
+  p: ExProps & {
+    label: string;
+    prompt: string | null;
+    sub?: string;
+    expected: string;
+    es?: string[];
+    kind?: 'conj' | 'listen';
+    mic?: boolean;
+    audioFirst?: string;
+    audioAfter?: string;
+  },
+) {
+  const [val, setVal] = useState('');
+  const [listening, setListening] = useState(false);
+  const inp = useRef<HTMLInputElement>(null);
+  const stopRef = useRef<() => void>(() => {});
+  const t0 = useRef(Date.now());
+  useEffect(() => {
+    if (p.audioFirst) void speak(p.audioFirst, p.rate);
+    inp.current?.focus();
+  }, [p.audioFirst, p.rate]);
+
+  const submit = () => {
+    if (p.disabled) return;
+    stopRef.current();
+    const r = check(val, p.expected, { es: p.es, kind: p.kind });
+    const slow = Date.now() - t0.current > 15000;
+    const rating = (r.ok && r.rating === 3 && slow ? 2 : r.rating) as Rating;
+    p.onAnswer({ ...r, rating: r.ok && !slow && r.rating === 3 && (Date.now() - t0.current) < 4000 ? 4 : rating, given: val });
+    if (p.audioAfter) void speak(p.audioAfter, p.rate);
+  };
+  const insert = (ch: string) => {
+    const el = inp.current;
+    if (!el) return setVal((v) => v + ch);
+    const s = el.selectionStart ?? val.length;
+    const e = el.selectionEnd ?? val.length;
+    const nv = val.slice(0, s) + ch + val.slice(e);
+    setVal(nv);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(s + ch.length, s + ch.length);
+    });
+  };
+  const mic = () => {
+    if (listening) return stopRef.current();
+    setListening(true);
+    stopRef.current = listen(
+      (t) => setVal(t),
+      () => setListening(false),
+    );
+  };
+  return (
+    <div>
+      <p className="eyebrow">{p.label}</p>
+      {p.prompt ? <h2 className="prompt">{p.prompt}</h2> : <div className="center"><Speaker text={p.audioFirst!} rate={p.rate} big /></div>}
+      {p.sub && <p className="muted">{p.sub}</p>}
+      <form
+        className="answer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <input
+          ref={inp}
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+          disabled={p.disabled}
+          lang="it"
+          autoCapitalize="off"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={p.mic ? 'Mów albo pisz…' : 'Odpowiedź po włosku'}
+        />
+        {(p.mic || p.task.mode === 'typePl') && sttSupported() && (
+          <button type="button" className={'mic' + (listening ? ' on' : '')} onClick={mic} disabled={p.disabled} aria-label="Mów">
+            <svg viewBox="0 0 24 24" width="22" height="22">
+              <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />
+            </svg>
+          </button>
+        )}
+      </form>
+      {!p.disabled && (
+        <>
+          <div className="accents">
+            {ACCENTS.map((a) => (
+              <button key={a} type="button" onClick={() => insert(a)}>
+                {a}
+              </button>
+            ))}
+          </div>
+          {p.mic && !sttSupported() && <p className="muted small">Mikrofon niedostępny tutaj. Możesz użyć dyktowania z klawiatury telefonu (ustaw język włoski).</p>}
+          <div className="sess-foot inline">
+            <button className="btn ghost" type="button" onClick={() => p.onAnswer({ ok: false, rating: 1, tags: [p.kind === 'conj' ? 'odmiana' : p.kind === 'listen' ? 'ze słuchu' : 'słownictwo'], expected: p.expected, given: '' })}>
+              Nie wiem
+            </button>
+            <button className="btn primary" onClick={submit} disabled={!val.trim()}>
+              Sprawdź
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Order(p: ExProps) {
+  const words = useMemo(() => p.card.exIt!.split(/\s+/), [p.card.exIt]);
+  const bank = useMemo(() => {
+    let s = shuffle(words.map((w, i) => ({ w, i })));
+    if (s.every((x, k) => x.i === k)) s = s.reverse();
+    return s;
+  }, [words]);
+  const [built, setBuilt] = useState<number[]>([]);
+  const submit = () => {
+    const given = built.map((i) => bank[i].w).join(' ');
+    const r = check(given, p.card.exIt!, { kind: 'order' });
+    p.onAnswer({ ...r, given });
+    void speak(p.card.exIt!, p.rate);
+  };
+  return (
+    <div>
+      <p className="eyebrow">Ułóż zdanie</p>
+      <h2 className="prompt small">{p.card.exPl}</h2>
+      <div className="built">{built.length ? built.map((i) => <button key={i} className="tile" onClick={() => !p.disabled && setBuilt((b) => b.filter((x) => x !== i))}>{bank[i].w}</button>) : <span className="muted">Stuknij słowa poniżej</span>}</div>
+      <div className="bank">
+        {bank.map((x, i) => (
+          <button key={i} className="tile" disabled={built.includes(i) || p.disabled} onClick={() => setBuilt((b) => [...b, i])}>
+            {x.w}
+          </button>
+        ))}
+      </div>
+      {!p.disabled && (
+        <div className="sess-foot inline">
+          <button className="btn ghost" onClick={() => setBuilt([])}>
+            Wyczyść
+          </button>
+          <button className="btn primary" onClick={submit} disabled={built.length !== words.length}>
+            Sprawdź
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Feedback({ a, card, rate, unitTitles, cards }: { a: Answer; card: Card; rate: number; unitTitles: string[]; cards: Map<string, Card> }) {
+  const [why, setWhy] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const explain = async () => {
+    setBusy(true);
+    try {
+      const t = await ask(
+        learnerContext(cards, unitTitles),
+        `Uczeń odpowiedział "${a.given || '(brak odpowiedzi)'}", a poprawnie jest "${a.expected}". Kontekst karty: włoskie "${card.it}" = polskie "${card.pl}" (hiszp. "${card.es}")${card.exIt ? `, przykład: "${card.exIt}"` : ''}. Wyjaśnij w 2–4 zdaniach po polsku, na czym polega błąd i jak go zapamiętać. Jeśli to wpływ hiszpańskiego, porównaj. Bez wstępów.`,
+        { tier: 'quick', maxTokens: 350 },
+      );
+      setWhy(t);
+    } catch (e) {
+      setWhy(e instanceof Error ? e.message : 'Nie udało się.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={'feedback ' + (a.ok ? (a.rating === 2 ? 'warn' : 'ok') : 'bad')}>
+      <p className="fb-title">{a.ok ? (a.rating === 2 ? 'Prawie dobrze' : 'Brawo!') : 'Nie tym razem'}</p>
+      {(!a.ok || a.note) && (
+        <p>
+          {a.note ?? (
+            <>
+              Poprawnie: <b>{a.expected}</b>
+            </>
+          )}
+        </p>
+      )}
+      {!a.ok && a.tags.length > 0 && <p className="small">Typ błędu: {a.tags.map((t) => TAG_LABEL[t]).join(', ')}</p>}
+      {card.kind === 'v' && card.exIt && !a.ok && (
+        <p className="small">
+          {card.exIt} <Speaker text={card.exIt} rate={rate} />
+        </p>
+      )}
+      {!a.ok && aiAvailable() && !why && (
+        <button className="btn link" onClick={explain} disabled={busy}>
+          {busy ? 'AI myśli…' : 'Dlaczego? Wyjaśnij (AI)'}
+        </button>
+      )}
+      {why && <p className="why">{why}</p>}
+    </div>
+  );
+}
+
+function Summary({ kind, stats, empty, minutes, onClose, cards }: { kind: SessionKind; stats: { n: number; ok: number; tags: Partial<Record<ErrorTag, number>>; wrong: string[] }; empty: boolean; minutes: number; onClose: () => void; cards: Map<string, Card> }) {
+  const acc = stats.n ? stats.ok / stats.n : 0;
+  const saved = useRef(false);
+  useEffect(() => {
+    if (kind !== 'test' || saved.current || !stats.n) return;
+    saved.current = true;
+    updateProgress((p) => {
+      p.tests = [...p.tests, { at: Date.now(), score: acc, n: stats.n }].slice(-30);
+      const until = Date.now() + 4 * 86_400_000;
+      if (acc < 0.7) p.paceMod = { until, mult: 0.6, reason: 'Test tygodniowy wypadł słabo, więc przez 4 dni stawiam na utrwalanie.' };
+      else if (acc >= 0.9) p.paceMod = { until, mult: 1.25, reason: 'Świetny wynik testu, więc przez 4 dni szybsze tempo.' };
+      else p.paceMod = undefined;
+    });
+  }, [kind, acc, stats.n]);
+  const pace = computePace(getState().progress, getState().logs);
+  return (
+    <div className="sess">
+      <div className="sess-body pad summary">
+        {empty ? (
+          <>
+            <h2 className="h2">Nic do zrobienia</h2>
+            <p>{kind === 'new' ? pace.reason + (pace.left === 0 ? ' Limit nowych kart na dziś jest wyczerpany albo cały odblokowany materiał już wprowadziłeś. Zajrzyj do zakładki Kurs.' : '') : 'Brak kart do powtórki w tej chwili. Wróć później albo zrób nową lekcję.'}</p>
+          </>
+        ) : (
+          <>
+            <p className="eyebrow">{TITLE[kind]} · koniec</p>
+            <h2 className="bigscore">{Math.round(acc * 100)}%</h2>
+            <p className="muted">
+              {stats.ok} z {stats.n} poprawnie · ok. {Math.max(1, minutes)} min
+            </p>
+            {Object.keys(stats.tags).length > 0 && (
+              <div className="card">
+                <p className="eyebrow">Na co uważać</p>
+                {Object.entries(stats.tags).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).map(([t, n]) => (
+                  <p key={t}>
+                    {TAG_LABEL[t as ErrorTag]}: <b>{n}</b>
+                  </p>
+                ))}
+              </div>
+            )}
+            {stats.wrong.length > 0 && (
+              <div className="card">
+                <p className="eyebrow">Wrócą wkrótce</p>
+                <p>{[...new Set(stats.wrong)].map((id) => cards.get(id)?.it).filter(Boolean).join(' · ')}</p>
+              </div>
+            )}
+            {kind === 'test' && <p className="card">{getState().progress.paceMod?.reason ?? 'Tempo zostaje bez zmian.'}</p>}
+          </>
+        )}
+      </div>
+      <div className="sess-foot">
+        <button className="btn primary" onClick={onClose}>
+          Gotowe
+        </button>
+      </div>
+    </div>
+  );
+}

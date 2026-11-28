@@ -1,0 +1,134 @@
+import { computePace } from '../engine/pace';
+import { dayKey, emptyDay, streak, totalSec, type ActivityKind } from '../engine/progress';
+import type { SessionKind } from '../engine/session';
+import { useApp } from '../lib/store';
+
+interface Props {
+  start: (k: SessionKind) => void;
+  openAi: () => void;
+}
+
+const BLOCKS: { kind: ActivityKind; title: string; sub: string; share: number; action: 'rev' | 'new' | 'ai' | 'quick' }[] = [
+  { kind: 'rev', title: 'Powtórki', sub: 'Najlepiej rano, karty zaplanowane na dziś', share: 0.25, action: 'rev' },
+  { kind: 'new', title: 'Nowa lekcja', sub: 'Nowe słowa i gramatyka w bloku do 8 kart', share: 0.35, action: 'new' },
+  { kind: 'ai', title: 'Rozmowa i pisanie z AI', sub: 'Scenki, pisanie, słuchanie', share: 0.25, action: 'ai' },
+  { kind: 'quick', title: 'Szybkie 5 minut', sub: 'Wieczorem albo w kolejce, powtórz kilka razy', share: 0.15, action: 'quick' },
+];
+
+export function Today({ start, openAi }: Props) {
+  const progress = useApp((s) => s.progress);
+  const logs = useApp((s) => s.logs);
+  const sync = useApp((s) => s.sync);
+  const today = logs[dayKey()] ?? emptyDay();
+  const goal = progress.settings.goalMin;
+  const mins = Math.floor(totalSec(today) / 60);
+  const pace = computePace(progress, logs);
+  const st = streak(logs);
+  const pct = Math.min(1, mins / goal);
+  const R = 70;
+  const C = 2 * Math.PI * R;
+  const date = new Date().toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
+  const target = new Date(progress.settings.targetDate + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
+
+  return (
+    <div className="view">
+      <header className="top">
+        <div>
+          <p className="eyebrow">{date}</p>
+          <h1 className="h1">Oggi</h1>
+        </div>
+        <span className={'sync ' + sync} title="Stan synchronizacji">
+          {sync === 'ok' ? 'zapisane w chmurze' : sync === 'syncing' ? 'zapisuję…' : sync === 'error' ? 'błąd zapisu' : sync === 'local' ? 'tylko lokalnie' : 'niezalogowany'}
+        </span>
+      </header>
+
+      <section className="hero">
+        <div className="ring">
+          <svg viewBox="0 0 180 180" aria-hidden="true">
+            <circle cx="90" cy="90" r={R} className="ring-bg" />
+            <circle cx="90" cy="90" r={R} className="ring-fg" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} transform="rotate(-90 90 90)" />
+          </svg>
+          <div className="ring-txt">
+            <b>{mins}</b>
+            <span>z {goal} min</span>
+          </div>
+        </div>
+        <dl className="hero-stats">
+          <div>
+            <dt>Seria</dt>
+            <dd>{st} {st === 1 ? 'dzień' : 'dni'}</dd>
+          </div>
+          <div>
+            <dt>Do powtórki</dt>
+            <dd>{pace.due}</dd>
+          </div>
+          <div>
+            <dt>Opanowane</dt>
+            <dd>{pace.known}</dd>
+          </div>
+          <div>
+            <dt>Nowe dziś</dt>
+            <dd>
+              {today.newCards}/{pace.quota}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <h2 className="h3">Plan dnia</h2>
+      <ul className="blocks">
+        {BLOCKS.map((b) => {
+          const target = Math.round(goal * b.share);
+          const done = Math.floor(today.sec[b.kind] / 60);
+          const complete = done >= target;
+          return (
+            <li key={b.kind} className={'block' + (complete ? ' done' : '')}>
+              <div className="block-meter" style={{ ['--p' as string]: Math.min(1, done / target) }} />
+              <div className="block-txt">
+                <b>{b.title}</b>
+                <span>{b.sub}</span>
+                <span className="mins">
+                  {done} / {target} min{b.kind === 'rev' && pace.due ? ` · ${pace.due} kart czeka` : ''}
+                  {b.kind === 'new' ? ` · zostało ${pace.left} nowych` : ''}
+                </span>
+              </div>
+              <button className="btn small primary" onClick={() => (b.action === 'ai' ? openAi() : start(b.action))}>
+                {complete ? 'Jeszcze' : 'Start'}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      <section className="card pace">
+        <p className="eyebrow">Tempo dopasowane do Ciebie</p>
+        <p>{pace.reason}</p>
+        <p className="small muted">Dziś możesz wprowadzić {pace.quota} nowych kart. Limit przelicza się po każdej odpowiedzi.</p>
+      </section>
+
+      <section className="card trip">
+        <div className="trip-head">
+          <div>
+            <p className="eyebrow">Do wyjazdu</p>
+            <p className="trip-days">{pace.daysLeft} dni</p>
+          </div>
+          <p className="small muted">cel na {target}: {progress.settings.targetKnown} opanowanych kart</p>
+        </div>
+        <div className="bar thick">
+          <i style={{ width: `${Math.min(100, (pace.known / progress.settings.targetKnown) * 100)}%` }} />
+          {pace.hasData && <em style={{ left: `${Math.min(100, (pace.projected / progress.settings.targetKnown) * 100)}%` }} />}
+        </div>
+        <p className="small">
+          Teraz <b>{pace.known}</b>
+          {pace.hasData ? (
+            <>
+              {' '}· prognoza <b>{pace.projected}</b>. {pace.onTrack ? 'Idziesz zgodnie z planem.' : 'Prognoza jest poniżej celu. Dodaj jedną krótką sesję dziennie.'}
+            </>
+          ) : (
+            '. Prognoza pojawi się po pierwszym dniu nauki.'
+          )}
+        </p>
+      </section>
+    </div>
+  );
+}

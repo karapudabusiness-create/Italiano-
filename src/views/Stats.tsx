@@ -1,0 +1,277 @@
+import { useState } from 'react';
+import { supabase, cloudEnabled } from '../lib/supabase';
+import { exportBackup, importBackup, updateProgress, useApp } from '../lib/store';
+import { useCourse } from '../lib/useCourse';
+import { accuracy, computePace, weakTags } from '../engine/pace';
+import { dayKey, totalSec } from '../engine/progress';
+import { isKnown } from '../engine/srs';
+import { TAG_LABEL } from '../engine/check';
+import type { SessionKind } from '../engine/session';
+
+export function Stats({ start }: { start: (k: SessionKind) => void }) {
+  const progress = useApp((s) => s.progress);
+  const logs = useApp((s) => s.logs);
+  const course = useCourse();
+  const pace = computePace(progress, logs);
+  const weak = weakTags(logs);
+  const acc = accuracy(progress.recent);
+
+  const days = Array.from({ length: 14 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (13 - i));
+    const l = logs[dayKey(d)];
+    return { label: d.toLocaleDateString('pl-PL', { weekday: 'narrow' }), date: d.getDate(), min: Math.round(totalSec(l) / 60), acc: l && l.answers ? l.correct / l.answers : null };
+  });
+  const maxMin = Math.max(progress.settings.goalMin, ...days.map((d) => d.min));
+  const week = days.slice(-7);
+  const weekMin = week.reduce((a, d) => a + d.min, 0);
+  const seen = Object.keys(progress.cards).length;
+  const lastTest = progress.tests[progress.tests.length - 1];
+  const daysSinceTest = lastTest ? Math.floor((Date.now() - lastTest.at) / 86_400_000) : null;
+
+  const byKind = (k: string) => {
+    const ids = [...course.cards.values()].filter((c) => c.kind === k).map((c) => c.id);
+    return { known: ids.filter((id) => isKnown(progress.cards[id])).length, seen: ids.filter((id) => progress.cards[id]).length, total: ids.length };
+  };
+  const skills = [
+    { t: 'Słownictwo i zwroty', ...byKind('v') },
+    { t: 'Odmiana czasowników', ...byKind('cj') },
+    { t: 'Most ES→IT', ...byKind('tr') },
+    { t: 'Fałszywi przyjaciele', ...byKind('ff') },
+  ];
+
+  return (
+    <div className="view">
+      <header className="top">
+        <div>
+          <p className="eyebrow">Statystyki i ustawienia</p>
+          <h1 className="h1">Progressi</h1>
+        </div>
+      </header>
+
+      <section className="kpis">
+        <div>
+          <b>{pace.known}</b>
+          <span>opanowanych</span>
+        </div>
+        <div>
+          <b>{seen}</b>
+          <span>wprowadzonych</span>
+        </div>
+        <div>
+          <b>{acc === null ? '–' : Math.round(acc * 100) + '%'}</b>
+          <span>skuteczność</span>
+        </div>
+        <div>
+          <b>{weekMin}</b>
+          <span>min w 7 dni</span>
+        </div>
+      </section>
+
+      <section className="card">
+        <p className="eyebrow">Minuty dziennie · 14 dni</p>
+        <div className="cols">
+          {days.map((d, i) => (
+            <div key={i} className="col" title={`${d.min} min`}>
+              <span className="col-v">{d.min || ''}</span>
+              <i style={{ height: `${(d.min / maxMin) * 100}%` }} className={d.min >= progress.settings.goalMin ? 'hit' : ''} />
+              <span className="col-l">{d.label}</span>
+            </div>
+          ))}
+          <em className="goal-line" style={{ bottom: `calc(${(progress.settings.goalMin / maxMin) * 100}% * 0.78 + 22px)` }} />
+        </div>
+        <p className="small muted">Ciemniejszy słupek oznacza osiągnięty dzienny cel ({progress.settings.goalMin} min).</p>
+      </section>
+
+      <section className="card">
+        <p className="eyebrow">Umiejętności</p>
+        {skills.map((s) => (
+          <div key={s.t} className="skill">
+            <div className="row between">
+              <span>{s.t}</span>
+              <span className="small muted">
+                {s.known}/{s.total}
+              </span>
+            </div>
+            <div className="bar two">
+              <i className="seen" style={{ width: `${(s.seen / Math.max(1, s.total)) * 100}%` }} />
+              <i style={{ width: `${(s.known / Math.max(1, s.total)) * 100}%` }} />
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section className="card">
+        <p className="eyebrow">Najczęstsze błędy · 14 dni</p>
+        {weak.length === 0 ? (
+          <p className="muted small">Jeszcze brak danych.</p>
+        ) : (
+          weak.slice(0, 6).map(([t, n]) => (
+            <div key={t} className="skill">
+              <div className="row between">
+                <span>{TAG_LABEL[t]}</span>
+                <span className="small muted">{n}</span>
+              </div>
+              <div className="bar warn">
+                <i style={{ width: `${(n / weak[0][1]) * 100}%` }} />
+              </div>
+            </div>
+          ))
+        )}
+      </section>
+
+      <section className="card">
+        <p className="eyebrow">Test tygodniowy</p>
+        <p className="small">
+          20 pytań z produkcji (bez podpowiedzi). Słaby wynik spowalnia tempo na 4 dni, bardzo dobry je przyspiesza.
+          {daysSinceTest === null ? ' Nie robiłeś jeszcze testu.' : ` Ostatni: ${Math.round(lastTest!.score * 100)}%, ${daysSinceTest} dni temu.`}
+        </p>
+        {progress.tests.length > 1 && <p className="small muted">Historia: {progress.tests.slice(-6).map((t) => Math.round(t.score * 100) + '%').join(' → ')}</p>}
+        <button className="btn primary" onClick={() => start('test')} disabled={seen < 20}>
+          {seen < 20 ? 'Dostępny po wprowadzeniu 20 kart' : daysSinceTest !== null && daysSinceTest < 6 ? 'Zrób test (zalecany co 7 dni)' : 'Zrób test teraz'}
+        </button>
+      </section>
+
+      <Account />
+      <Settings />
+      <Backup />
+    </div>
+  );
+}
+
+function Account() {
+  const session = useApp((s) => s.session);
+  const sync = useApp((s) => s.sync);
+  const syncError = useApp((s) => s.syncError);
+  const [email, setEmail] = useState('');
+  const [pass, setPass] = useState('');
+  const [mode, setMode] = useState<'in' | 'up'>('in');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (!cloudEnabled) return <section className="card"><p className="eyebrow">Konto</p><p className="small">Chmura nie jest skonfigurowana, postępy zapisują się tylko na tym urządzeniu.</p></section>;
+
+  if (session)
+    return (
+      <section className="card">
+        <p className="eyebrow">Konto</p>
+        <p>
+          Zalogowano jako <b>{session.user.email}</b>
+        </p>
+        <p className="small muted">Synchronizacja: {sync === 'ok' ? 'wszystko zapisane w chmurze' : sync === 'syncing' ? 'trwa…' : sync === 'error' ? `błąd (${syncError})` : sync}</p>
+        <button className="btn ghost" onClick={() => supabase!.auth.signOut()}>
+          Wyloguj
+        </button>
+      </section>
+    );
+
+  const submit = async () => {
+    setBusy(true);
+    setMsg(null);
+    const fn = mode === 'in' ? supabase!.auth.signInWithPassword({ email, password: pass }) : supabase!.auth.signUp({ email, password: pass, options: { emailRedirectTo: window.location.href } });
+    const { data, error } = await fn;
+    setBusy(false);
+    if (error) setMsg(error.message === 'Invalid login credentials' ? 'Zły e-mail lub hasło.' : error.message);
+    else if (mode === 'up' && !data.session) setMsg('Konto założone. Potwierdź adres w mailu, który przyszedł, i wróć tu, żeby się zalogować.');
+  };
+
+  return (
+    <section className="card">
+      <p className="eyebrow">Konto i chmura</p>
+      <p className="small">Zaloguj się, żeby postępy zapisywały się w chmurze i żeby działały moduły AI. Postępy zrobione przed zalogowaniem zostaną dołączone.</p>
+      <form
+        className="stack-gap"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-mail" autoComplete="email" required />
+        <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Hasło (min. 6 znaków)" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={6} required />
+        <button className="btn primary" disabled={busy}>
+          {mode === 'in' ? 'Zaloguj' : 'Załóż konto'}
+        </button>
+      </form>
+      {msg && <p className="small">{msg}</p>}
+      <button className="btn link" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
+        {mode === 'in' ? 'Nie masz konta? Załóż je' : 'Masz konto? Zaloguj się'}
+      </button>
+    </section>
+  );
+}
+
+function Settings() {
+  const s = useApp((st) => st.progress.settings);
+  const set = (patch: Partial<typeof s>) =>
+    updateProgress((p) => {
+      p.settings = { ...p.settings, ...patch };
+    });
+  return (
+    <section className="card">
+      <p className="eyebrow">Ustawienia</p>
+      <label className="field">
+        <span>Dzienny cel (min)</span>
+        <input type="number" min={10} max={180} step={5} value={s.goalMin} onChange={(e) => set({ goalMin: Math.max(10, Number(e.target.value) || 60) })} />
+      </label>
+      <label className="field">
+        <span>Data wyjazdu</span>
+        <input type="date" value={s.targetDate} onChange={(e) => e.target.value && set({ targetDate: e.target.value })} />
+      </label>
+      <label className="field">
+        <span>Cel: opanowane karty</span>
+        <input type="number" min={100} max={5000} step={50} value={s.targetKnown} onChange={(e) => set({ targetKnown: Math.max(100, Number(e.target.value) || 900) })} />
+      </label>
+      <label className="field">
+        <span>Tempo mowy</span>
+        <input type="range" min={0.6} max={1.2} step={0.05} value={s.ttsRate} onChange={(e) => set({ ttsRate: Number(e.target.value) })} />
+      </label>
+      <label className="field check">
+        <input type="checkbox" checked={s.showEsHint} onChange={(e) => set({ showEsHint: e.target.checked })} />
+        <span>Pokazuj hiszpańskie odpowiedniki przy nowych słowach</span>
+      </label>
+    </section>
+  );
+}
+
+function Backup() {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [raw, setRaw] = useState('');
+  return (
+    <section className="card">
+      <p className="eyebrow">Kopia zapasowa</p>
+      <p className="small muted">Dodatkowe zabezpieczenie poza chmurą: skopiuj dane i zachowaj je w notatkach.</p>
+      <div className="row">
+        <button
+          className="btn small"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(exportBackup());
+              setMsg('Skopiowano do schowka.');
+            } catch {
+              setRaw(exportBackup());
+              setMsg('Schowek niedostępny, więc skopiuj tekst z pola poniżej.');
+            }
+          }}
+        >
+          Kopiuj dane
+        </button>
+        <button
+          className="btn small ghost"
+          onClick={() => {
+            try {
+              importBackup(raw);
+              setMsg('Przywrócono dane.');
+            } catch (e) {
+              setMsg(e instanceof Error ? e.message : 'Błąd');
+            }
+          }}
+          disabled={!raw.trim()}
+        >
+          Przywróć z pola
+        </button>
+      </div>
+      <textarea rows={3} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="Wklej kopię, żeby przywrócić" />
+      {msg && <p className="small">{msg}</p>}
+    </section>
+  );
+}
