@@ -83,6 +83,9 @@ p { margin: 0.35em 0; }
 .btn:disabled { opacity: .45; cursor: default; }
 .iconbtn { width: 44px; height: 44px; border: 0; background: none; font-size: 20px; cursor: pointer; color: var(--muted); }
 
+.btn.google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+.or { text-align: center; margin: 2px 0; }
+
 /* karta */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 6px; }
 .card > .btn { margin-top: 6px; }
