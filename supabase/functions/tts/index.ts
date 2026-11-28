@@ -24,7 +24,7 @@ interface Body {
   text?: string;
   provider?: 'google' | 'eleven';
   voice?: string;
-  action?: 'voices' | 'usage';
+  action?: 'voices' | 'usage' | 'health';
   /** content = słówka, zdania, dialogi; chat = rozmowy z AI (mogą zużyć cały limit) */
   kind?: 'content' | 'chat';
 }
@@ -57,6 +57,18 @@ Deno.serve(async (req) => {
   } catch {
     /* puste */
   }
+  // diagnostyka bez logowania: czy klucze działają (zwraca tylko kody statusu, bez danych konta)
+  if (body.action === 'health') {
+    const ek = Deno.env.get('ELEVENLABS_API_KEY');
+    const gk = Deno.env.get('GOOGLE_TTS_API_KEY');
+    const check = async (url: string, init?: RequestInit) => (await fetch(url, init).catch(() => null))?.status ?? 0;
+    return json(200, {
+      eleven_voices: ek ? await check(`${ELEVEN}/voices`, { headers: { 'xi-api-key': ek } }) : 'brak klucza',
+      eleven_usage: ek ? await check(`${ELEVEN}/user/subscription`, { headers: { 'xi-api-key': ek } }) : 'brak klucza',
+      google: gk ? await check(`https://texttospeech.googleapis.com/v1/voices?languageCode=it-IT&key=${gk}`) : 'brak klucza',
+    });
+  }
+
   const provider = body.provider === 'eleven' ? 'eleven' : 'google';
   const key = provider === 'eleven' ? Deno.env.get('ELEVENLABS_API_KEY') : Deno.env.get('GOOGLE_TTS_API_KEY');
   if (!key) return json(503, { error: provider === 'eleven' ? 'Brak sekretu ELEVENLABS_API_KEY.' : 'Brak sekretu GOOGLE_TTS_API_KEY.' });

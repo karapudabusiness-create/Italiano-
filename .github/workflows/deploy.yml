@@ -82,6 +82,7 @@ jobs:
           echo "funkcja tts bez logowania: HTTP $code $(cat /tmp/s.json)"
           code=$(curl -s -o /tmp/e.json -w "%{http_code}" -X POST "$U/functions/v1/tts" -H "apikey: $K" -H "Content-Type: application/json" -d '{"provider":"eleven","action":"voices"}')
           echo "tts ElevenLabs bez logowania (401 = klucz jest, 503 = brak klucza): HTTP $code"
+          echo "klucze głosu (200 = działa): $(curl -s -X POST "$U/functions/v1/tts" -H "apikey: $K" -H "Content-Type: application/json" -d '{"action":"health"}')"
           echo "ustawienia logowania:"; curl -s "$U/auth/v1/settings" -H "apikey: $K" | jq '{email: .external.email, autoconfirm: .mailer_autoconfirm, signup_disabled: .disable_signup}'
 
   # 2) Aplikacja na GitHub Pages
