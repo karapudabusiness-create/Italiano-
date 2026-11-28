@@ -60,6 +60,7 @@ jobs:
           deploy tts
           # push wywołuje harmonogram bazy (bez JWT) — funkcja sama sprawdza sekret
           deploy push --no-verify-jwt
+          deploy account
       - name: Smoke test (tabele, funkcja ai, logowanie)
         if: steps.tok.outputs.skip != 'true'
         run: |
@@ -86,6 +87,9 @@ jobs:
           code=$(curl -s -o /tmp/adm.json -w "%{http_code}" -X POST "$U/rest/v1/rpc/admin_stats" -H "apikey: $K" -H "Content-Type: application/json" -d '{}')
           echo "panel admina bez logowania (oczekiwana odmowa): HTTP $code"
           [ "$code" != 200 ] || { echo "::error::admin_stats dostępne bez logowania!"; exit 1; }
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/functions/v1/account" -H "apikey: $K" -H "Content-Type: application/json" -d '{"action":"delete","confirm":"USUŃ"}')
+          echo "usuwanie konta bez logowania (oczekiwane 401): HTTP $code"
+          [ "$code" = 401 ] || { echo "::error::Funkcja account nie odrzuca niezalogowanych"; exit 1; }
           echo "ustawienia logowania:"; curl -s "$U/auth/v1/settings" -H "apikey: $K" | jq '{email: .external.email, google: .external.google, autoconfirm: .mailer_autoconfirm, signup_disabled: .disable_signup}'
           # logowanie Google: Supabase powinien przekierować do accounts.google.com
           loc=$(curl -s -o /dev/null -w "%{redirect_url}" "$U/auth/v1/authorize?provider=google&redirect_to=https%3A%2F%2Fparliamo1.vercel.app%2F" -H "apikey: $K")

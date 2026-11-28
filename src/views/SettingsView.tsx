@@ -6,6 +6,7 @@ import { speak } from '../lib/speech';
 import { ElevenVoices } from '../components/ElevenVoices';
 import { LoginForm } from '../components/LoginForm';
 import { useIsAdmin } from '../lib/admin';
+import { deleteAccount } from '../lib/account';
 import { defaultWeeklyGoals } from '../engine/stats';
 
 /** Zakładka Ustawienia: konto, przypomnienia, cele i głos, kopia zapasowa */
@@ -55,6 +56,7 @@ function Account() {
         <button className="btn ghost" onClick={() => supabase!.auth.signOut()}>
           Wyloguj
         </button>
+        <DeleteAccount />
       </section>
     );
 
@@ -254,5 +256,56 @@ function Backup() {
       <textarea rows={3} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="Wklej kopię, żeby przywrócić" />
       {msg && <p className="small">{msg}</p>}
     </section>
+  );
+}
+
+/** Usunięcie konta: dwa kroki (rozwinięcie + wpisanie „USUŃ”), żeby nie zrobić tego przypadkiem */
+function DeleteAccount() {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!open)
+    return (
+      <button className="btn link danger-link" onClick={() => setOpen(true)}>
+        Usuń konto…
+      </button>
+    );
+  return (
+    <div className="danger">
+      <p>
+        <b>Usunięcie konta jest nieodwracalne.</b> Skasujemy Twoje konto i wszystkie dane: postępy, historię nauki, statystyki, lekcje wygenerowane przez AI i
+        przypomnienia, na serwerze i na tym urządzeniu.
+      </p>
+      <p className="small">Jeśli chcesz zachować kopię, najpierw użyj „Kopiuj dane” w karcie Kopia zapasowa.</p>
+      <label className="fld">
+        <span>
+          Wpisz <b>USUŃ</b>, aby potwierdzić
+        </span>
+        <input value={text} onChange={(e) => setText(e.target.value)} autoCapitalize="characters" autoComplete="off" />
+      </label>
+      {err && <p className="error">{err}</p>}
+      <div className="row">
+        <button className="btn ghost" onClick={() => { setOpen(false); setText(''); setErr(null); }} disabled={busy}>
+          Anuluj
+        </button>
+        <button
+          className="btn danger-btn"
+          disabled={busy || text.trim().toUpperCase() !== 'USUŃ'}
+          onClick={async () => {
+            setBusy(true);
+            setErr(null);
+            try {
+              await deleteAccount();
+            } catch (e) {
+              setErr(e instanceof Error ? e.message : 'Nie udało się usunąć konta.');
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? 'Usuwam…' : 'Usuń konto na zawsze'}
+        </button>
+      </div>
+    </div>
   );
 }
