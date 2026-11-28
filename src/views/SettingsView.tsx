@@ -34,6 +34,7 @@ export function SettingsView({ openAdmin }: { openAdmin: () => void }) {
       <Settings />
       <ElevenVoices />
       <Backup />
+      <DeleteAccount />
       <p className="small muted version">Wersja z {__BUILD__} UTC</p>
     </div>
   );
@@ -56,7 +57,6 @@ function Account() {
         <button className="btn ghost" onClick={() => supabase!.auth.signOut()}>
           Wyloguj
         </button>
-        <DeleteAccount />
       </section>
     );
 
@@ -261,14 +261,16 @@ function Backup() {
 
 /** Usunięcie konta: dwa kroki (rozwinięcie + wpisanie „USUŃ”), żeby nie zrobić tego przypadkiem */
 function DeleteAccount() {
+  const session = useApp((st) => st.session);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  if (!session) return null;
   if (!open)
     return (
-      <button className="btn link danger-link" onClick={() => setOpen(true)}>
-        Usuń konto…
+      <button className="btn danger-btn" onClick={() => setOpen(true)}>
+        Usuń konto
       </button>
     );
   return (

@@ -14,7 +14,7 @@ test('usunięcie konta: potwierdzenie, wywołanie serwera, powrót do ekranu log
   });
   await page.goto('./');
   await page.getByRole('button', { name: 'Ustawienia', exact: true }).click();
-  await page.getByRole('button', { name: 'Usuń konto…' }).click();
+  await page.getByRole('button', { name: 'Usuń konto', exact: true }).click();
   const confirm = page.getByRole('button', { name: 'Usuń konto na zawsze' });
   await expect(confirm).toBeDisabled();
   await page.getByLabel(/aby potwierdzić/).fill('usuń');
@@ -38,8 +38,8 @@ test('usunięcie konta: anulowanie nic nie robi', async ({ page }) => {
   });
   await page.goto('./');
   await page.getByRole('button', { name: 'Ustawienia', exact: true }).click();
-  await page.getByRole('button', { name: 'Usuń konto…' }).click();
+  await page.getByRole('button', { name: 'Usuń konto', exact: true }).click();
   await page.getByRole('button', { name: 'Anuluj' }).click();
-  await expect(page.getByRole('button', { name: 'Usuń konto…' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Usuń konto', exact: true })).toBeVisible();
   expect(called).toBe(false);
 });
