@@ -146,6 +146,7 @@ export function Stats({ start, trainIds }: { start: (k: SessionKind) => void; tr
       <Reminders />
       <Settings />
       <Backup />
+      <p className="small muted version">Wersja z {__BUILD__} UTC</p>
     </div>
   );
 }

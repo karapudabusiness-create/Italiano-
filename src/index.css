@@ -273,3 +273,4 @@ textarea { resize: vertical; }
 .tabs button.on svg { stroke-width: 2.4; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.version { text-align: center; margin-top: 4px; }

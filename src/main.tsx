@@ -3,6 +3,22 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
 import { initAuth } from './lib/store';
+import { registerSW } from 'virtual:pwa-register';
+
+// Aktualizacje: nowa wersja instaluje się w tle i przeładowuje aplikację.
+// Na telefonie aplikacja długo siedzi w pamięci, więc sprawdzamy nowe wersje przy każdym powrocie i co godzinę.
+const updateSW = registerSW({
+  immediate: true,
+  onRegisteredSW(_url, reg) {
+    if (!reg) return;
+    const check = () => void reg.update().catch(() => {});
+    setInterval(check, 60 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check());
+  },
+  onNeedRefresh() {
+    void updateSW(true);
+  },
+});
 
 void initAuth();
 
