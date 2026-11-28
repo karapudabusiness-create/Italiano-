@@ -83,7 +83,13 @@ jobs:
           code=$(curl -s -o /tmp/e.json -w "%{http_code}" -X POST "$U/functions/v1/tts" -H "apikey: $K" -H "Content-Type: application/json" -d '{"provider":"eleven","action":"voices"}')
           echo "tts ElevenLabs bez logowania (401 = klucz jest, 503 = brak klucza): HTTP $code"
           echo "klucze głosu (200 = działa): $(curl -s -X POST "$U/functions/v1/tts" -H "apikey: $K" -H "Content-Type: application/json" -d '{"action":"health"}')"
-          echo "ustawienia logowania:"; curl -s "$U/auth/v1/settings" -H "apikey: $K" | jq '{email: .external.email, autoconfirm: .mailer_autoconfirm, signup_disabled: .disable_signup}'
+          echo "ustawienia logowania:"; curl -s "$U/auth/v1/settings" -H "apikey: $K" | jq '{email: .external.email, google: .external.google, autoconfirm: .mailer_autoconfirm, signup_disabled: .disable_signup}'
+          # logowanie Google: Supabase powinien przekierować do accounts.google.com
+          loc=$(curl -s -o /dev/null -w "%{redirect_url}" "$U/auth/v1/authorize?provider=google&redirect_to=https%3A%2F%2Fparliamo1.vercel.app%2F" -H "apikey: $K")
+          echo "logowanie Google przekierowuje do: ${loc%%\?*}"
+          echo "$loc" | grep -q "accounts.google.com" || echo "::warning::Logowanie Google nie przekierowuje do Google"
+          # aplikacja na Vercelu odpowiada
+          echo "Vercel: HTTP $(curl -s -o /dev/null -w '%{http_code}' https://parliamo1.vercel.app/)"
 
   # 2) Testy aplikacji + przekierowanie ze starego adresu GitHub Pages (aplikację wdraża Vercel)
   build:
