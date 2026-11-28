@@ -2,9 +2,9 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// Aplikacja jest serwowana z GitHub Pages pod /Italiano-/
+// Vercel serwuje aplikację z głównego adresu (/), GitHub Pages z podkatalogu /Italiano-/
 export default defineConfig({
-  base: '/Italiano-/',
+  base: process.env.VERCEL ? '/' : '/Italiano-/',
   define: {
     __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ')),
   },
