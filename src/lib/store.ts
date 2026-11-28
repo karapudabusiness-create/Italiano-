@@ -14,6 +14,8 @@ export interface AppState {
   progress: Progress;
   logs: Record<string, DayLog>;
   session: Session | null;
+  /** czy już wiemy, czy użytkownik jest zalogowany (żeby nie mignął ekran logowania) */
+  authReady: boolean;
   sync: 'offline' | 'syncing' | 'ok' | 'error' | 'local';
   syncError?: string;
 }
@@ -39,6 +41,7 @@ let state: AppState = {
   progress: hydrate(load<Progress>(LS_P, emptyProgress())),
   logs: load<Record<string, DayLog>>(LS_L, {}),
   session: null,
+  authReady: !supabase,
   sync: supabase ? 'offline' : 'local',
 };
 
@@ -219,8 +222,8 @@ export async function pullCloud() {
 
 export async function initAuth() {
   if (!supabase) return;
-  const { data } = await supabase.auth.getSession();
-  set({ session: data.session });
+  const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+  set({ session: data.session, authReady: true });
   if (data.session) void pullCloud();
   supabase.auth.onAuthStateChange((_ev, session) => {
     const was = state.session?.user.id;

@@ -1,6 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Today } from './views/Today';
 import type { SessionKind, Task } from './engine/session';
+import { useApp } from './lib/store';
+import { cloudEnabled } from './lib/supabase';
+import { Welcome } from './views/Welcome';
 
 // pozostałe ekrany ładowane na żądanie — pierwszy ekran otwiera się szybciej na słabym internecie
 const Course = lazy(() => import('./views/Course').then((m) => ({ default: m.Course })));
@@ -43,7 +46,33 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [tab]);
 
+  const session = useApp((s) => s.session);
+  const authReady = useApp((s) => s.authReady);
+  // „bez logowania” obowiązuje do zamknięcia aplikacji — przy kolejnym uruchomieniu ekran logowania wraca
+  const [skipped, setSkipped] = useState(() => {
+    try {
+      return sessionStorage.getItem('italiano.skipLogin') === '1';
+    } catch {
+      return false;
+    }
+  });
+
   const start = (kind: SessionKind, unitId?: string, tasks?: Task[], weakIds?: string[]) => setActive({ kind, unitId, tasks, weakIds, key: Date.now() });
+
+  if (cloudEnabled && !authReady) return <div className="splash" aria-busy="true" />;
+  if (cloudEnabled && !session && !skipped)
+    return (
+      <Welcome
+        onSkip={() => {
+          try {
+            sessionStorage.setItem('italiano.skipLogin', '1');
+          } catch {
+            /* tryb prywatny */
+          }
+          setSkipped(true);
+        }}
+      />
+    );
 
   return (
     <div className="app">

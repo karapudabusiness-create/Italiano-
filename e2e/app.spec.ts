@@ -6,6 +6,14 @@ test.beforeEach(async ({ page }) => {
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
 });
 
+/** Ekran startowy: test sprawdza tryb bez konta */
+async function openApp(page: Page, hash = '') {
+  await page.goto('./' + hash);
+  await expect(page.getByRole('heading', { name: 'Italiano' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Zaloguj przez Google' })).toBeVisible();
+  await page.getByRole('button', { name: 'Kontynuuj bez logowania' }).click();
+}
+
 function trackErrors(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -37,7 +45,7 @@ async function answerOne(page: Page) {
 
 test('ekran Dziś pokazuje plan dnia i test na start', async ({ page }) => {
   const errors = trackErrors(page);
-  await page.goto('./');
+  await openApp(page);
   await expect(page.getByRole('heading', { name: 'Oggi' })).toBeVisible();
   await expect(page.getByText('Plan dnia')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Zrób test' })).toBeVisible();
@@ -46,7 +54,7 @@ test('ekran Dziś pokazuje plan dnia i test na start', async ({ page }) => {
 
 test('nowa lekcja: notatka, wprowadzenie, ćwiczenia i podsumowanie', async ({ page }) => {
   const errors = trackErrors(page);
-  await page.goto('./');
+  await openApp(page);
   await page.getByRole('button', { name: 'Pomiń' }).click();
   await page.locator('.block').nth(1).getByRole('button').click();
   await page.getByRole('button', { name: 'Rozumiem, ćwiczymy' }).click();
@@ -62,7 +70,7 @@ test('nowa lekcja: notatka, wprowadzenie, ćwiczenia i podsumowanie', async ({ p
 
 test('test na start kończy się wynikiem', async ({ page }) => {
   const errors = trackErrors(page);
-  await page.goto('./');
+  await openApp(page);
   await page.getByRole('button', { name: 'Zrób test' }).click();
   for (let i = 0; i < 160 && !(await page.getByRole('button', { name: 'Gotowe' }).isVisible().catch(() => false)); i++) await answerOne(page);
   await expect(page.getByText('Wynik testu na start')).toBeVisible();
@@ -71,7 +79,7 @@ test('test na start kończy się wynikiem', async ({ page }) => {
 
 test('zakładki Kurs, AI, Postępy i Ustawienia renderują się', async ({ page }) => {
   const errors = trackErrors(page);
-  await page.goto('./');
+  await openApp(page);
   await page.getByRole('button', { name: 'Kurs' }).click();
   await expect(page.getByRole('heading', { name: 'Corso' })).toBeVisible();
   await expect(page.getByText('Il passato prossimo con avere')).toBeVisible();
