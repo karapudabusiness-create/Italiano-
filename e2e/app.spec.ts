@@ -1,0 +1,84 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// Chmura i AI nie są potrzebne: testy sprawdzają tryb lokalny (bez logowania).
+test.beforeEach(async ({ page }) => {
+  await page.route(/supabase\.co/, (r) => r.abort());
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+});
+
+function trackErrors(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  return errors;
+}
+
+/** Odpowiada na bieżące ćwiczenie (pierwsza opcja / wpisuje tekst) i przechodzi dalej */
+async function answerOne(page: Page) {
+  if (await page.getByRole('button', { name: 'Zapamiętane, sprawdź mnie' }).isVisible().catch(() => false)) {
+    await page.getByRole('button', { name: 'Zapamiętane, sprawdź mnie' }).click();
+    return;
+  }
+  const choice = page.locator('.choice').first();
+  if (await choice.isVisible().catch(() => false)) await choice.click();
+  else if (await page.locator('.bank .tile').first().isVisible().catch(() => false)) {
+    for (const t of await page.locator('.bank .tile').all()) await t.click();
+    await page.getByRole('button', { name: 'Sprawdź' }).click();
+  } else if (await page.locator('textarea').isVisible().catch(() => false)) {
+    await page.locator('textarea').fill('Ciao');
+    await page.getByRole('button', { name: 'Sprawdź' }).click();
+    const self = page.getByRole('button', { name: 'Miałem źle' });
+    if (await self.isVisible().catch(() => false)) await self.click();
+  } else {
+    await page.locator('.answer input').fill('ciao');
+    await page.getByRole('button', { name: 'Sprawdź' }).click();
+  }
+  await page.getByRole('button', { name: 'Dalej' }).click();
+}
+
+test('ekran Dziś pokazuje plan dnia i test na start', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('./');
+  await expect(page.getByRole('heading', { name: 'Oggi' })).toBeVisible();
+  await expect(page.getByText('Plan dnia')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Zrób test' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('nowa lekcja: notatka, wprowadzenie, ćwiczenia i podsumowanie', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Pomiń' }).click();
+  await page.locator('.block').nth(1).getByRole('button').click();
+  await page.getByRole('button', { name: 'Rozumiem, ćwiczymy' }).click();
+  await expect(page.locator('.word')).toBeVisible();
+  for (let i = 0; i < 160 && !(await page.getByRole('button', { name: 'Gotowe' }).isVisible().catch(() => false)); i++) await answerOne(page);
+  await expect(page.getByRole('button', { name: 'Gotowe' })).toBeVisible();
+  await page.getByRole('button', { name: 'Gotowe' }).click();
+  // postęp zapisany: karty wprowadzone
+  await page.getByRole('button', { name: 'Postępy' }).click();
+  await expect(page.locator('.kpis div').nth(1)).not.toContainText(/^0/);
+  expect(errors).toEqual([]);
+});
+
+test('test na start kończy się wynikiem', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Zrób test' }).click();
+  for (let i = 0; i < 160 && !(await page.getByRole('button', { name: 'Gotowe' }).isVisible().catch(() => false)); i++) await answerOne(page);
+  await expect(page.getByText('Wynik testu na start')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('zakładki Kurs, AI i Postępy renderują się', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Kurs' }).click();
+  await expect(page.getByRole('heading', { name: 'Corso' })).toBeVisible();
+  await expect(page.getByText('Il passato prossimo con avere')).toBeVisible();
+  await page.getByRole('button', { name: 'AI' }).click();
+  await expect(page.getByRole('heading', { name: 'Parliamo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Postępy' }).click();
+  await expect(page.getByText('Szacowany poziom')).toBeVisible();
+  await expect(page.getByText('Zeszyt błędów · 30 dni')).toBeVisible();
+  expect(errors).toEqual([]);
+});

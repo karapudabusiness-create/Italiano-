@@ -89,8 +89,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx vitest run
+      - run: npm test
       - run: npm run build
+      - name: UI tests (Playwright)
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
       - run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3
         with:

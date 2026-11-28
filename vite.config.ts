@@ -5,6 +5,19 @@ import { VitePWA } from 'vite-plugin-pwa';
 // Aplikacja jest serwowana z GitHub Pages pod /Italiano-/
 export default defineConfig({
   base: '/Italiano-/',
+  build: {
+    // biblioteki w osobnych plikach: zmiana kodu aplikacji nie wymusza ponownego pobierania Reacta i Supabase
+    rolldownOptions: {
+      output: {
+        advancedChunks: {
+          groups: [
+            { name: 'supabase', test: /node_modules[\\/]@supabase/ },
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     VitePWA({

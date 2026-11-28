@@ -7,7 +7,7 @@ import { useCourse } from '../lib/useCourse';
 import { defaultWeeklyGoals, estimateLevel, weeklyStats } from '../engine/stats';
 import { ROADMAP } from '../content/course';
 import { accuracy, computePace, weakTags } from '../engine/pace';
-import { dayKey, totalSec } from '../engine/progress';
+import { dayKey, totalSec, type Mistake } from '../engine/progress';
 import { isKnown } from '../engine/srs';
 import { TAG_LABEL, type ErrorTag } from '../engine/check';
 import type { SessionKind } from '../engine/session';
@@ -332,8 +332,12 @@ function Backup() {
   );
 }
 
+const NO_MISTAKES: Mistake[] = [];
+
 function Mistakes({ trainIds }: { trainIds: (ids: string[]) => void }) {
-  const mistakes = useApp((s) => s.progress.mistakes ?? []);
+  const stored = useApp((s) => s.progress.mistakes);
+  // selektor musi zwracać stabilną referencję — `?? []` w środku tworzyłby nową tablicę przy każdym odczycie
+  const mistakes = stored ?? NO_MISTAKES;
   const course = useCourse();
   const [tag, setTag] = useState<ErrorTag | 'all'>('all');
   const recent = mistakes.filter((m) => Date.now() - m.at < 30 * 86_400_000);

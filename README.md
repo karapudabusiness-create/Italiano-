@@ -13,6 +13,9 @@ Na telefonie otwórz link i wybierz „Dodaj do ekranu początkowego”.
 - **Analiza błędów:** każdy błąd dostaje typ (akcent, rodzajnik, odmiana, wpływ hiszpańskiego, pisownia, słownictwo, słuch, szyk). Najczęstsze typy można trenować w module AI.
 - **Most ES→IT i fałszywi przyjaciele:** osobne karty wykorzystujące hiszpański.
 - **Dzienny plan:** ok. 60 minut podzielone na bloki, które można robić w ciągu dnia. Liczy się tylko aktywny czas.
+- **Test na start i „Znam to”:** pomijanie materiału znanego dzięki hiszpańskiemu.
+- **Gramatyka i zdania:** ćwiczenia z luką (rodzajniki, przyimki, końcówki, essere/avere), tłumaczenie całych zdań z oceną AI.
+- **Zeszyt błędów, szacowany poziom CEFR, cele tygodniowe, przypomnienia push** (pg_cron + web push), **naturalny głos** (Google TTS z cache w Storage), **ocena wymowy** słowo po słowie.
 
 ## Moduły AI (Claude)
 
@@ -26,6 +29,8 @@ Scenki i rozmowa z poprawkami, ocena pisania, dialogi do słuchania, zdania pod 
 | Dane | Supabase Postgres: `progress` (dokument postępu), `day_logs` (dziennik dzienny), RLS per użytkownik |
 | Logowanie | Supabase Auth (e-mail + hasło) |
 | AI | Supabase Edge Function `ai` → API Claude (klucz w sekretach Supabase) |
+| Głos | Edge Function `tts` → Google Cloud TTS, nagrania w bucket `tts` (opcjonalnie: `GOOGLE_TTS_API_KEY`) |
+| Przypomnienia | Edge Function `push` + pg_cron co 15 min, klucze VAPID generowane automatycznie |
 | Hosting | GitHub Pages (GitHub Actions) |
 
 Postęp działa offline (localStorage) i synchronizuje się z chmurą po zalogowaniu.
@@ -52,6 +57,7 @@ Opcjonalne sekrety funkcji: `AI_MODEL_QUICK` (domyślnie `claude-haiku-5-5`), `A
 ```bash
 npm install
 npm run dev      # http://localhost:5173/Italiano-/
-npx vitest run   # testy silnika
+npm test         # testy silnika
+npx playwright test   # testy interfejsu (po npm run build)
 npm run build
 ```

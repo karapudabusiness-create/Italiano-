@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Today } from './views/Today';
-import { Course } from './views/Course';
-import { Ai } from './views/Ai';
-import { Stats } from './views/Stats';
-import { SessionView } from './views/Session';
 import type { SessionKind, Task } from './engine/session';
+
+// pozostałe ekrany ładowane na żądanie — pierwszy ekran otwiera się szybciej na słabym internecie
+const Course = lazy(() => import('./views/Course').then((m) => ({ default: m.Course })));
+const Ai = lazy(() => import('./views/Ai').then((m) => ({ default: m.Ai })));
+const Stats = lazy(() => import('./views/Stats').then((m) => ({ default: m.Stats })));
+const SessionView = lazy(() => import('./views/Session').then((m) => ({ default: m.SessionView })));
+
+const Loading = () => <p className="muted loading">Ładuję…</p>;
 
 type Tab = 'oggi' | 'corso' | 'ai' | 'progressi';
 
@@ -37,10 +41,12 @@ export default function App() {
   return (
     <div className="app">
       <main>
+        <Suspense fallback={<Loading />}>
         {tab === 'oggi' && <Today start={(k) => start(k)} openAi={() => setTab('ai')} />}
         {tab === 'corso' && <Course startUnit={(u) => start('new', u)} />}
         {tab === 'ai' && <Ai startDrill={(t) => start('weak', undefined, t)} />}
         {tab === 'progressi' && <Stats start={(k) => start(k)} trainIds={(ids) => start('weak', undefined, undefined, ids)} />}
+        </Suspense>
       </main>
       <nav className="tabs" aria-label="Nawigacja">
         {TABS.map((t) => (
@@ -52,7 +58,11 @@ export default function App() {
           </button>
         ))}
       </nav>
-      {active && <SessionView key={active.key} kind={active.kind} unitId={active.unitId} presetTasks={active.tasks} weakIds={active.weakIds} onClose={() => setActive(null)} />}
+      {active && (
+        <Suspense fallback={<div className="sess"><Loading /></div>}>
+          <SessionView key={active.key} kind={active.kind} unitId={active.unitId} presetTasks={active.tasks} weakIds={active.weakIds} onClose={() => setActive(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }
