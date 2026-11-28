@@ -283,7 +283,12 @@ textarea { resize: vertical; }
 .version { text-align: center; margin-top: 4px; }
 
 /* ekran startowy */
-.splash { position: fixed; inset: 0; background: var(--blue); }
+.splash { position: fixed; inset: 0; background: #1d4fa0; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.splash-ring { width: 104px; height: 104px; animation: spin 1.6s linear infinite; }
+.splash-name { font: 700 48px/1 var(--display); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.welcome { animation: fade .35s ease; }
+@keyframes fade { from { opacity: 0; } }
 .welcome { min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); }
 .welcome-hero {
   background: var(--blue); color: #fff; text-align: center;

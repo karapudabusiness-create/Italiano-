@@ -33,7 +33,7 @@ export default defineConfig({
         description: 'Nauka włoskiego z adaptacyjnymi powtórkami i AI',
         lang: 'pl',
         theme_color: '#1d4fa0',
-        background_color: '#f7f6f1',
+        background_color: '#1d4fa0',
         display: 'standalone',
         orientation: 'portrait',
         icons: [

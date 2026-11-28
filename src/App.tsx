@@ -4,6 +4,10 @@ import type { SessionKind, Task } from './engine/session';
 import { useApp } from './lib/store';
 import { cloudEnabled } from './lib/supabase';
 import { Welcome } from './views/Welcome';
+import { Splash } from './components/Splash';
+
+/** Minimalny czas ekranu ładowania od otwarcia aplikacji (ms) */
+const SPLASH_MS = 1200;
 
 // pozostałe ekrany ładowane na żądanie — pierwszy ekran otwiera się szybciej na słabym internecie
 const Course = lazy(() => import('./views/Course').then((m) => ({ default: m.Course })));
@@ -46,6 +50,12 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [tab]);
 
+  const [splashDone, setSplashDone] = useState(() => performance.now() >= SPLASH_MS);
+  useEffect(() => {
+    if (splashDone) return;
+    const t = setTimeout(() => setSplashDone(true), SPLASH_MS - performance.now());
+    return () => clearTimeout(t);
+  }, [splashDone]);
   const session = useApp((s) => s.session);
   const authReady = useApp((s) => s.authReady);
   // „bez logowania” obowiązuje do zamknięcia aplikacji — przy kolejnym uruchomieniu ekran logowania wraca
@@ -59,7 +69,8 @@ export default function App() {
 
   const start = (kind: SessionKind, unitId?: string, tasks?: Task[], weakIds?: string[]) => setActive({ kind, unitId, tasks, weakIds, key: Date.now() });
 
-  if (cloudEnabled && !authReady) return <div className="splash" aria-busy="true" />;
+  // 1) ekran ładowania (logo + nazwa), 2) logowanie, jeśli trzeba, 3) aplikacja
+  if (!splashDone || (cloudEnabled && !authReady)) return <Splash />;
   if (cloudEnabled && !session && !skipped)
     return (
       <Welcome
