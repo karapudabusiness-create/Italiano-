@@ -13,7 +13,7 @@ const CORS = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-const APP_URL = Deno.env.get('APP_URL') ?? 'https://parliamo-three.vercel.app/';
+const APP_URL = Deno.env.get('APP_URL') ?? 'https://parliamo1.vercel.app/';
 
 async function config(admin: SupabaseClient, key: string) {
   const { data } = await admin.from('app_config').select('value').eq('key', key).maybeSingle();

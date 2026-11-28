@@ -2,7 +2,7 @@
 
 Aplikacja (PWA) do nauki włoskiego dla osoby mówiącej po polsku i hiszpańsku. Cel: solidne A2 przed wyjazdem do Włoch w lutym 2027, potem dalej do B1 i B2.
 
-**Aplikacja:** https://parliamo-three.vercel.app/
+**Aplikacja:** https://parliamo1.vercel.app/
 Na telefonie otwórz link i wybierz „Dodaj do ekranu początkowego”.
 
 ## Jak działa nauka

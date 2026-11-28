@@ -5,7 +5,7 @@ self.addEventListener('activate', (event) => {
     (async () => {
       await self.registration.unregister();
       const clients = await self.clients.matchAll({ type: 'window' });
-      for (const c of clients) c.navigate('https://parliamo-three.vercel.app/');
+      for (const c of clients) c.navigate('https://parliamo1.vercel.app/');
     })(),
   );
 });
