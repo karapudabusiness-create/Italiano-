@@ -40,6 +40,8 @@ export interface Progress {
   tests: TestResult[];
   paceMod?: { until: number; mult: number; reason: string };
   aiUnits: Unit[];
+  /** test na start: zrobiony lub pominięty */
+  placementDone?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -92,4 +94,41 @@ export function streak(logs: Record<string, DayLog>, today = new Date()) {
     } else break;
   }
   return n;
+}
+
+/**
+ * Scalanie dwóch wersji postępu (np. telefon i laptop) karta po karcie:
+ * dla każdej karty wygrywa wersja z późniejszą powtórką, listy łączymy, ustawienia z nowszego dokumentu.
+ */
+export function mergeProgress(a: Progress, b: Progress): Progress {
+  const newer = a.updatedAt >= b.updatedAt ? a : b;
+  const older = newer === a ? b : a;
+  const cards = { ...older.cards };
+  for (const [id, st] of Object.entries(newer.cards)) {
+    const o = cards[id];
+    if (!o || st.last > o.last || (st.last === o.last && st.reps >= o.reps)) cards[id] = st;
+  }
+  const tests = [...older.tests, ...newer.tests]
+    .filter((t, i, arr) => arr.findIndex((x) => x.at === t.at) === i)
+    .sort((x, y) => x.at - y.at)
+    .slice(-30);
+  const units = new Map(older.aiUnits.map((u) => [u.id, u]));
+  for (const u of newer.aiUnits) {
+    const o = units.get(u.id);
+    // jednostka "Z rozmów" rośnie na obu urządzeniach — łączymy słowa
+    if (o && u.id === 'conv') {
+      const have = new Set((u.items ?? []).map((r) => r[0]));
+      units.set(u.id, { ...u, items: [...(u.items ?? []), ...(o.items ?? []).filter((r) => !have.has(r[0]))] });
+    } else units.set(u.id, u);
+  }
+  return {
+    ...newer,
+    createdAt: Math.min(a.createdAt, b.createdAt),
+    updatedAt: Math.max(a.updatedAt, b.updatedAt),
+    cards,
+    notesSeen: { ...older.notesSeen, ...newer.notesSeen },
+    tests,
+    aiUnits: [...units.values()],
+    placementDone: a.placementDone || b.placementDone,
+  };
 }

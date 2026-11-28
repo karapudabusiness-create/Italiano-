@@ -84,3 +84,27 @@ function conjCard(unit: string, c: NonNullable<Unit['conj']>[number]): Card {
     tense: c.tense,
   };
 }
+
+/** Znaczenia polskie rozbite na człony: "żyć, mieszkać" → ["żyć", "mieszkać"]. Dopisek w nawiasie zostaje, bo rozróżnia znaczenia ("proszę (prośba)"). */
+export function meanings(pl: string) {
+  return pl
+    .replace(/\([^)]*\)/g, (m) => m.replace(/[,;/]/g, ' '))
+    .split(/[,;/]/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * Inne włoskie słowa o tym samym polskim znaczeniu (np. "mieszkać" → abitare / vivere).
+ * Gdy uczeń wpisze synonim, zaliczamy odpowiedź i pokazujemy, o które słowo chodziło.
+ */
+export function synonymsFor(card: Card, cards: Iterable<Card>): string[] {
+  if (card.kind !== 'v') return [];
+  const mine = new Set(meanings(card.pl));
+  const out: string[] = [];
+  for (const c of cards) {
+    if (c.id === card.id || c.kind !== 'v' || c.it === card.it) continue;
+    if (meanings(c.pl).some((m) => mine.has(m))) out.push(c.it);
+  }
+  return [...new Set(out)];
+}

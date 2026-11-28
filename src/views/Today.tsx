@@ -1,7 +1,7 @@
 import { computePace } from '../engine/pace';
 import { dayKey, emptyDay, streak, totalSec, type ActivityKind } from '../engine/progress';
 import type { SessionKind } from '../engine/session';
-import { useApp } from '../lib/store';
+import { updateProgress, useApp } from '../lib/store';
 
 interface Props {
   start: (k: SessionKind) => void;
@@ -74,6 +74,30 @@ export function Today({ start, openAi }: Props) {
           </div>
         </dl>
       </section>
+
+      {!progress.placementDone && Object.keys(progress.cards).length < 15 && (
+        <section className="card accent">
+          <p className="eyebrow">Na początek</p>
+          <p>
+            <b>Test na start, ok. 5 minut.</b> Dzięki hiszpańskiemu sporo już rozumiesz. Test sprawdzi po kilka słów z każdej lekcji, a to, co znasz, przeniesie do szybkich powtórek zamiast uczyć od zera.
+          </p>
+          <div className="row">
+            <button className="btn primary" onClick={() => start('placement')}>
+              Zrób test
+            </button>
+            <button
+              className="btn ghost"
+              onClick={() =>
+                updateProgress((p) => {
+                  p.placementDone = true;
+                })
+              }
+            >
+              Pomiń
+            </button>
+          </div>
+        </section>
+      )}
 
       <h2 className="h3">Plan dnia</h2>
       <ul className="blocks">

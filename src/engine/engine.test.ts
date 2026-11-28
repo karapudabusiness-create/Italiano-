@@ -99,3 +99,37 @@ describe('pace & sessions', () => {
     expect(unlockedUnits(units, cards, {})).toEqual(['u01']);
   });
 });
+
+import { synonymsFor } from './catalog';
+import { mergeProgress } from './progress';
+import { applyPlacement, buildPlacement } from './session';
+
+describe('round 2', () => {
+  it('finds synonyms by shared Polish meaning', () => {
+    const abitare = [...cards.values()].find((c) => c.it === 'abitare')!;
+    expect(synonymsFor(abitare, cards.values())).toContain('vivere');
+    const pf = [...cards.values()].find((c) => c.it === 'per favore')!;
+    expect(synonymsFor(pf, cards.values())).not.toContain('prego');
+  });
+  it('merges progress per card', () => {
+    const a = emptyProgress(1000);
+    const b = emptyProgress(2000);
+    a.cards.x = { s: 5, d: 5, due: 0, last: 500, stage: 3, reps: 4, lapses: 0, seen: 0 };
+    b.cards.x = { s: 1, d: 5, due: 0, last: 100, stage: 1, reps: 1, lapses: 0, seen: 0 };
+    b.cards.y = { s: 1, d: 5, due: 0, last: 100, stage: 1, reps: 1, lapses: 0, seen: 0 };
+    b.updatedAt = 3000;
+    const m = mergeProgress(a, b);
+    expect(m.cards.x.reps).toBe(4);
+    expect(m.cards.y).toBeDefined();
+  });
+  it('placement marks strong units as known', () => {
+    const units = UNITS.map((u) => u.id);
+    const tasks = buildPlacement(units, cards);
+    expect(tasks.length).toBe(units.length * 4);
+    const p = emptyProgress();
+    const res = tasks.map((t) => ({ id: t.cardId, ok: cards.get(t.cardId)!.unit === 'u01' }));
+    const out = applyPlacement(p, res, cards);
+    expect(out.knownUnits).toEqual(['u01']);
+    expect(Object.keys(p.cards).length).toBe([...cards.values()].filter((c) => c.unit === 'u01').length);
+  });
+});

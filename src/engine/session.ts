@@ -30,7 +30,7 @@ export interface Task {
   retry?: number;
 }
 
-export type SessionKind = 'rev' | 'new' | 'quick' | 'weak' | 'test';
+export type SessionKind = 'rev' | 'new' | 'quick' | 'weak' | 'test' | 'placement';
 
 export interface Caps {
   tts: boolean;
@@ -173,4 +173,63 @@ export function unlockedUnits(unitIds: string[], cards: Map<string, Card>, P: Pr
     if (!ids.length || seen / ids.length < 0.8) break;
   }
   return res;
+}
+
+/** Test na start: po 4 karty z każdej jednostki, tylko ćwiczenia produktywne */
+export function buildPlacement(unitIds: string[], cards: Map<string, Card>, perUnit = 4): Task[] {
+  const out: Task[] = [];
+  for (const u of unitIds) {
+    const ids = shuffle([...cards.values()].filter((c) => c.unit === u).map((c) => c.id)).slice(0, perUnit);
+    for (const id of ids) {
+      const c = cards.get(id)!;
+      const mode: Mode = c.kind === 'cj' ? 'cjType' : c.kind === 'tr' ? 'trType' : c.kind === 'ff' ? 'ffMc' : 'typePl';
+      out.push({ cardId: id, mode, person: c.kind === 'cj' ? Math.floor(Math.random() * 6) : undefined });
+    }
+  }
+  return out;
+}
+
+export interface PlacementOutcome {
+  knownUnits: string[];
+  markedCards: number;
+}
+
+/**
+ * Wynik testu na start: trafione karty idą od razu wyżej na drabinie,
+ * a jednostki z wynikiem ≥ 75% są oznaczane jako znane — ich karty trafią do lekkich powtórek
+ * rozłożonych na najbliższy tydzień zamiast do „nowych”.
+ */
+export function applyPlacement(
+  p: Progress,
+  results: { id: string; ok: boolean }[],
+  cards: Map<string, Card>,
+  now = Date.now(),
+): PlacementOutcome {
+  const DAY = 86_400_000;
+  const byUnit = new Map<string, { ok: number; n: number }>();
+  for (const r of results) {
+    const u = cards.get(r.id)?.unit;
+    if (!u) continue;
+    const s = byUnit.get(u) ?? { ok: 0, n: 0 };
+    s.n++;
+    if (r.ok) s.ok++;
+    byUnit.set(u, s);
+  }
+  let marked = 0;
+  for (const r of results) {
+    if (!r.ok || p.cards[r.id]) continue;
+    p.cards[r.id] = { s: 6, d: 3.5, due: now + 6 * DAY, last: now, stage: 3, reps: 1, lapses: 0, seen: now };
+    marked++;
+  }
+  const knownUnits = [...byUnit.entries()].filter(([, s]) => s.n > 0 && s.ok / s.n >= 0.75).map(([u]) => u);
+  for (const u of knownUnits) {
+    const ids = [...cards.values()].filter((c) => c.unit === u && !p.cards[c.id]).map((c) => c.id);
+    ids.forEach((id, i) => {
+      const dueIn = 1 + (i % 7);
+      p.cards[id] = { s: dueIn, d: 4.5, due: now + dueIn * DAY, last: now, stage: 2, reps: 1, lapses: 0, seen: now };
+      marked++;
+    });
+  }
+  p.placementDone = true;
+  return { knownUnits, markedCards: marked };
 }

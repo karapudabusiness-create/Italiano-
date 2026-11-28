@@ -89,6 +89,7 @@ p { margin: 0.35em 0; }
 /* karta */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 6px; }
 .card > .btn { margin-top: 6px; }
+.card.accent { border: 2px solid var(--lemon); }
 
 /* ekran Dziś */
 .hero {

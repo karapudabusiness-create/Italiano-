@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card } from '../engine/catalog';
-import { splitArticle } from '../engine/catalog';
+import { splitArticle, synonymsFor } from '../engine/catalog';
 import { check, TAG_LABEL, type CheckResult, type ErrorTag } from '../engine/check';
 import { newCardState, review, type Rating } from '../engine/srs';
-import { buildSession, clozeTarget, followUp, shuffle, type Mode, type SessionKind, type Task } from '../engine/session';
+import { applyPlacement, buildPlacement, buildSession, clozeTarget, followUp, shuffle, type Mode, type SessionKind, type Task } from '../engine/session';
+import { UNITS } from '../content/course';
 import { computePace } from '../engine/pace';
 import { PERSONS } from '../content/course';
 import { activity, getState, recordAnswer, resetActivity, updateProgress, updateToday, useApp } from '../lib/store';
@@ -21,13 +22,14 @@ interface Props {
   onClose: () => void;
 }
 
-const ACT: Record<SessionKind, ActivityKind> = { rev: 'rev', new: 'new', quick: 'quick', weak: 'rev', test: 'rev' };
+const ACT: Record<SessionKind, ActivityKind> = { rev: 'rev', new: 'new', quick: 'quick', weak: 'rev', test: 'rev', placement: 'new' };
 const TITLE: Record<SessionKind, string> = {
   rev: 'Powtórki',
   new: 'Nowa lekcja',
   quick: 'Szybkie 5 minut',
   weak: 'Słabe punkty',
   test: 'Test tygodniowy',
+  placement: 'Test na start',
 };
 
 export interface Answer extends CheckResult {
@@ -42,7 +44,7 @@ export function SessionView({ kind, unitId, presetTasks, onClose }: Props) {
   const [idx, setIdx] = useState(0);
   const [ans, setAns] = useState<Answer | null>(null);
   const [noteUnit, setNoteUnit] = useState<string | null>(null);
-  const [stats, setStats] = useState({ n: 0, ok: 0, tags: {} as Partial<Record<ErrorTag, number>>, wrong: [] as string[] });
+  const [stats, setStats] = useState({ n: 0, ok: 0, tags: {} as Partial<Record<ErrorTag, number>>, wrong: [] as string[], results: [] as { id: string; ok: boolean }[] });
   const started = useRef(Date.now());
   const scored = useRef(new Set<string>());
   const act = ACT[kind];
@@ -54,7 +56,9 @@ export function SessionView({ kind, unitId, presetTasks, onClose }: Props) {
     const pace = computePace(p, getState().logs);
     const tasks =
       presetTasks ??
-      buildSession({ kind, cards: course.cards, order: course.order, progress: p, caps, newLeft: pace.left, unitId });
+      (kind === 'placement'
+        ? buildPlacement(UNITS.map((u) => u.id), course.cards)
+        : buildSession({ kind, cards: course.cards, order: course.order, progress: p, caps, newLeft: pace.left, unitId }));
     setQueue(tasks);
     // notatka gramatyczna przy pierwszym wejściu w jednostkę
     const firstNew = tasks.find((t) => t.isNew);
@@ -93,17 +97,31 @@ export function SessionView({ kind, unitId, presetTasks, onClose }: Props) {
     setIdx((i) => i + 1);
   }
 
+  /** „Znam to”: karta od razu wyżej na drabinie, z jednym sprawdzeniem za chwilę */
+  function knowIt(c: Card) {
+    activity(act);
+    const now = Date.now();
+    updateProgress((p) => {
+      if (!p.cards[c.id]) p.cards[c.id] = { s: 4, d: 3.5, due: now + 4 * 86_400_000, last: now, stage: 3, reps: 1, lapses: 0, seen: now };
+    });
+    scored.current.add(c.id);
+    const verify: Mode = c.kind === 'cj' ? 'cjType' : c.kind === 'tr' ? 'trType' : c.kind === 'ff' ? 'ffType' : 'typePl';
+    insertAt(idx + 3, { cardId: c.id, mode: verify, person: task.person });
+    setIdx((i) => i + 1);
+  }
+
   function onAnswer(a: Answer) {
     activity(act);
     setAns(a);
     if (!card) return;
-    recordAnswer(a.ok, a.tags);
+    // test na start nie wpływa na skuteczność ani dziennik błędów — sprawdza tylko, od czego zacząć
+    if (kind !== 'placement') recordAnswer(a.ok, a.tags);
     setStats((s) => {
       const tags = { ...s.tags };
       if (!a.ok) a.tags.forEach((t) => (tags[t] = (tags[t] ?? 0) + 1));
-      return { n: s.n + 1, ok: s.ok + (a.ok ? 1 : 0), tags, wrong: a.ok ? s.wrong : [...s.wrong, card.id] };
+      return { n: s.n + 1, ok: s.ok + (a.ok ? 1 : 0), tags, wrong: a.ok ? s.wrong : [...s.wrong, card.id], results: [...s.results, { id: card.id, ok: a.ok }] };
     });
-    if (kind !== 'test' && !card.id.startsWith('aiq:')) {
+    if (kind !== 'test' && kind !== 'placement' && !card.id.startsWith('aiq:')) {
       const now = Date.now();
       updateProgress((p) => {
         const prev = p.cards[card.id] ?? newCardState(now);
@@ -116,7 +134,7 @@ export function SessionView({ kind, unitId, presetTasks, onClose }: Props) {
         }
       });
     }
-    if (!a.ok && (task.retry ?? 0) < 2) insertAt(idx + 3, { ...task, retry: (task.retry ?? 0) + 1, isNew: false });
+    if (!a.ok && kind !== 'placement' && (task.retry ?? 0) < 2) insertAt(idx + 3, { ...task, retry: (task.retry ?? 0) + 1, isNew: false });
   }
 
   function next() {
@@ -171,7 +189,7 @@ export function SessionView({ kind, unitId, presetTasks, onClose }: Props) {
     <Shell title={TITLE[kind]} progress={pct} onClose={onClose} counter={`${idx + 1}/${queue.length}`}>
       <div className="pad" key={idx}>
         {task.mode === 'intro' ? (
-          <Intro card={card} rate={rate} onNext={() => introduce(card)} />
+          <Intro card={card} rate={rate} onNext={() => introduce(card)} onKnow={() => knowIt(card)} />
         ) : (
           <Exercise card={card} task={task} course={course.cards} rate={rate} disabled={!!ans} onAnswer={onAnswer} />
         )}
@@ -221,7 +239,7 @@ function Speaker({ text, rate, big }: { text: string; rate: number; big?: boolea
   );
 }
 
-function Intro({ card, rate, onNext }: { card: Card; rate: number; onNext: () => void }) {
+function Intro({ card, rate, onNext, onKnow }: { card: Card; rate: number; onNext: () => void; onKnow: () => void }) {
   const showEs = useApp((s) => s.progress.settings.showEsHint);
   useEffect(() => {
     if (card.kind !== 'tr') void speak(card.kind === 'cj' ? card.forms!.join(', ') : card.it, rate);
@@ -282,6 +300,9 @@ function Intro({ card, rate, onNext }: { card: Card; rate: number; onNext: () =>
         </>
       )}
       <div className="sess-foot inline">
+        <button className="btn ghost" onClick={onKnow} title="Pominę wprowadzenie i sprawdzę Cię raz za chwilę">
+          Znam to
+        </button>
         <button className="btn primary" onClick={onNext} autoFocus>
           Zapamiętane, sprawdź mnie
         </button>
@@ -319,9 +340,10 @@ function Exercise(p: ExProps) {
   const m: Mode = task.mode;
   if (m === 'mcIt' || m === 'listen') return <MC {...p} prompt={m === 'listen' ? null : card.it} audio={card.it} correct={card.pl} options={distractors(card, p.course, 'pl')} label={m === 'listen' ? 'Posłuchaj i wybierz znaczenie' : 'Co to znaczy?'} />;
   if (m === 'mcPl') return <MC {...p} prompt={card.pl} correct={card.it} options={distractors(card, p.course, 'it')} label="Wybierz po włosku" />;
+  const syn = m === 'typePl' || m === 'speak' ? synonymsFor(card, p.course.values()) : [];
   if (m === 'typePl')
-    return <Typed {...p} label="Napisz po włosku" prompt={card.pl} expected={card.it} es={[card.es]} audioAfter={card.it} />;
-  if (m === 'speak') return <Typed {...p} label="Powiedz na głos po włosku" prompt={card.pl} expected={card.it} es={[card.es]} mic audioAfter={card.it} />;
+    return <Typed {...p} label="Napisz po włosku" prompt={card.pl} expected={card.it} es={[card.es]} synonyms={syn} audioAfter={card.it} />;
+  if (m === 'speak') return <Typed {...p} label="Powiedz na głos po włosku" prompt={card.pl} expected={card.it} es={[card.es]} synonyms={syn} mic audioAfter={card.it} />;
   if (m === 'article') {
     const { article, core } = splitArticle(card.it);
     const opts = ['il', 'lo', "l'", 'la', 'i', 'gli', 'le'];
@@ -421,6 +443,7 @@ function Typed(
     mic?: boolean;
     audioFirst?: string;
     audioAfter?: string;
+    synonyms?: string[];
   },
 ) {
   const [val, setVal] = useState('');
@@ -436,7 +459,11 @@ function Typed(
   const submit = () => {
     if (p.disabled) return;
     stopRef.current();
-    const r = check(val, p.expected, { es: p.es, kind: p.kind });
+    let r = check(val, p.expected, { es: p.es, kind: p.kind });
+    if (!r.ok && p.synonyms?.length) {
+      const hit = p.synonyms.find((sy) => check(val, sy).ok);
+      if (hit) r = { ok: true, rating: 3, tags: [], expected: p.expected, note: `Też poprawnie („${hit}”), ale ta karta uczy słowa: ${p.expected}` };
+    }
     const slow = Date.now() - t0.current > 15000;
     const rating = (r.ok && r.rating === 3 && slow ? 2 : r.rating) as Rating;
     p.onAnswer({ ...r, rating: r.ok && !slow && r.rating === 3 && (Date.now() - t0.current) < 4000 ? 4 : rating, given: val });
@@ -467,6 +494,7 @@ function Typed(
       <p className="eyebrow">{p.label}</p>
       {p.prompt ? <h2 className="prompt">{p.prompt}</h2> : <div className="center"><Speaker text={p.audioFirst!} rate={p.rate} big /></div>}
       {p.sub && <p className="muted">{p.sub}</p>}
+      {!!p.synonyms?.length && <p className="small muted">Pasuje kilka włoskich słów, każde zaliczę.</p>}
       <form
         className="answer"
         onSubmit={(e) => {
@@ -605,9 +633,19 @@ function Feedback({ a, card, rate, unitTitles, cards }: { a: Answer; card: Card;
   );
 }
 
-function Summary({ kind, stats, empty, minutes, onClose, cards }: { kind: SessionKind; stats: { n: number; ok: number; tags: Partial<Record<ErrorTag, number>>; wrong: string[] }; empty: boolean; minutes: number; onClose: () => void; cards: Map<string, Card> }) {
+function Summary({ kind, stats, empty, minutes, onClose, cards }: { kind: SessionKind; stats: { n: number; ok: number; tags: Partial<Record<ErrorTag, number>>; wrong: string[]; results: { id: string; ok: boolean }[] }; empty: boolean; minutes: number; onClose: () => void; cards: Map<string, Card> }) {
+  const [placement, setPlacement] = useState<{ knownUnits: string[]; markedCards: number } | null>(null);
   const acc = stats.n ? stats.ok / stats.n : 0;
   const saved = useRef(false);
+  useEffect(() => {
+    if (kind !== 'placement' || saved.current) return;
+    saved.current = true;
+    let out = { knownUnits: [] as string[], markedCards: 0 };
+    updateProgress((p) => {
+      out = applyPlacement(p, stats.results, cards);
+    });
+    setPlacement(out);
+  }, [kind, stats.results, cards]);
   useEffect(() => {
     if (kind !== 'test' || saved.current || !stats.n) return;
     saved.current = true;
@@ -635,7 +673,7 @@ function Summary({ kind, stats, empty, minutes, onClose, cards }: { kind: Sessio
             <p className="muted">
               {stats.ok} z {stats.n} poprawnie · ok. {Math.max(1, minutes)} min
             </p>
-            {Object.keys(stats.tags).length > 0 && (
+            {Object.keys(stats.tags).length > 0 && kind !== 'placement' && (
               <div className="card">
                 <p className="eyebrow">Na co uważać</p>
                 {Object.entries(stats.tags).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).map(([t, n]) => (
@@ -645,10 +683,22 @@ function Summary({ kind, stats, empty, minutes, onClose, cards }: { kind: Sessio
                 ))}
               </div>
             )}
-            {stats.wrong.length > 0 && (
+            {stats.wrong.length > 0 && kind !== 'placement' && (
               <div className="card">
                 <p className="eyebrow">Wrócą wkrótce</p>
                 <p>{[...new Set(stats.wrong)].map((id) => cards.get(id)?.it).filter(Boolean).join(' · ')}</p>
+              </div>
+            )}
+            {kind === 'placement' && placement && (
+              <div className="card">
+                <p className="eyebrow">Wynik testu na start</p>
+                {placement.knownUnits.length ? (
+                  <p>
+                    Te lekcje znasz już dobrze: <b>{placement.knownUnits.map((u) => UNITS.find((x) => x.id === u)?.title).join(', ')}</b>. Ich {placement.markedCards} kart trafi do krótkich powtórek w ciągu tygodnia zamiast do nowego materiału.
+                  </p>
+                ) : (
+                  <p>Zaczynamy od podstaw. {placement.markedCards ? `Trafione karty (${placement.markedCards}) pomijam przy wprowadzaniu.` : ''}</p>
+                )}
               </div>
             )}
             {kind === 'test' && <p className="card">{getState().progress.paceMod?.reason ?? 'Tempo zostaje bez zmian.'}</p>}

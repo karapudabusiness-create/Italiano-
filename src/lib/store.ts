@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import type { ActivityKind, DayLog, Progress } from '../engine/progress';
-import { dayKey, emptyDay, emptyProgress, DEFAULT_SETTINGS } from '../engine/progress';
+import { dayKey, emptyDay, emptyProgress, mergeProgress, DEFAULT_SETTINGS } from '../engine/progress';
 import type { ErrorTag } from '../engine/check';
 
 /**
@@ -140,6 +140,15 @@ async function pushCloud() {
   try {
     if (progressDirty) {
       progressDirty = false;
+      // przed zapisem scalamy z wersją w chmurze, żeby nie nadpisać postępów z innego urządzenia
+      const { data: remote } = await supabase.from('progress').select('data').eq('user_id', uid).maybeSingle();
+      if (remote?.data) {
+        const merged = mergeProgress(state.progress, hydrate(remote.data as Progress));
+        if (JSON.stringify(merged.cards) !== JSON.stringify(state.progress.cards) || merged.aiUnits.length !== state.progress.aiUnits.length) {
+          set({ progress: merged });
+          persistLocal();
+        } else state = { ...state, progress: { ...state.progress, updatedAt: merged.updatedAt } };
+      }
       const { error } = await supabase
         .from('progress')
         .upsert({ user_id: uid, data: state.progress, updated_at: new Date(state.progress.updatedAt).toISOString() });
@@ -189,8 +198,8 @@ export async function pullCloud() {
     let progress = state.progress;
     if (prog?.data) {
       const remote = hydrate(prog.data as Progress);
-      if (remote.updatedAt > progress.updatedAt) progress = remote;
-      else if (progress.updatedAt > remote.updatedAt) progressDirty = true;
+      progress = mergeProgress(progress, remote);
+      if (JSON.stringify(progress) !== JSON.stringify(remote)) progressDirty = true;
     } else progressDirty = true; // pierwsze logowanie: wysyłamy to, co jest lokalnie
     const logs = { ...state.logs };
     for (const row of days ?? []) {
