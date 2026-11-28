@@ -124,7 +124,7 @@ function Chat() {
         { tier: 'quick', maxTokens: 500 },
       );
       setTurns([{ role: 'assistant', it: r.reply, pl: r.reply_pl, hints: r.hints?.slice(0, 3) }]);
-      if (ttsSupported()) void speak(r.reply, rate);
+      if (ttsSupported()) void speak(r.reply, rate, { provider: 'eleven' });
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Błąd');
     } finally {
@@ -160,7 +160,7 @@ function Chat() {
         c[c.length - 1] = { ...c[c.length - 1], corr: { ...r.correction!, tags } };
         return [...c, { role: 'assistant', it: r.reply, pl: r.reply_pl, hints: r.hints?.slice(0, 3) }];
       });
-      if (ttsSupported()) void speak(r.reply, rate);
+      if (ttsSupported()) void speak(r.reply, rate, { provider: 'eleven' });
       activity('ai');
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Błąd');
@@ -210,7 +210,7 @@ function Chat() {
           {t.role === 'assistant' && (
             <div className="msg-tools">
               {ttsSupported() && (
-                <button className="btn link" onClick={() => speak(t.it, rate)}>
+                <button className="btn link" onClick={() => speak(t.it, rate, { provider: 'eleven' })}>
                   odsłuchaj
                 </button>
               )}

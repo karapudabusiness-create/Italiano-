@@ -3,6 +3,7 @@ import { supabase, cloudEnabled } from '../lib/supabase';
 import { exportBackup, importBackup, updateProgress, useApp } from '../lib/store';
 import { currentSubscription, disablePush, enablePush, isIosBrowserTab, pushSupported, testPush, updatePushHours } from '../lib/push';
 import { speak } from '../lib/speech';
+import { ElevenVoices } from '../components/ElevenVoices';
 import { LoginForm } from '../components/LoginForm';
 import { defaultWeeklyGoals } from '../engine/stats';
 
@@ -19,6 +20,7 @@ export function SettingsView() {
       <Account />
       <Reminders />
       <Settings />
+      <ElevenVoices />
       <Backup />
       <p className="small muted version">Wersja z {__BUILD__} UTC</p>
     </div>

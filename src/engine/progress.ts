@@ -22,6 +22,8 @@ export interface Settings {
   ttsRate: number;
   showEsHint: boolean;
   voice: 'cloud' | 'device';
+  /** głos ElevenLabs w rozmowach z AI (id); brak = pierwszy dostępny */
+  elevenVoice?: string;
   pushMorning: number;
   pushEvening: number;
   /** cele tygodniowe; brak = domyślne wyliczone z celu dziennego */

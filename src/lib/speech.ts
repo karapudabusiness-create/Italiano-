@@ -29,18 +29,26 @@ try {
   urlCache = {};
 }
 let cloudDown = false;
+/** limit ElevenLabs wyczerpany albo brak klucza — do końca sesji rozmowy używają Google */
+let elevenDown = false;
 let current: HTMLAudioElement | null = null;
 
-async function cloudUrl(text: string): Promise<string | null> {
-  if (urlCache[text]) return urlCache[text];
-  if (!supabase || !getState().session || cloudDown) return null;
-  const { data, error } = await supabase.functions.invoke<{ url?: string }>('tts', { body: { text } });
+export type Provider = 'google' | 'eleven';
+
+async function cloudUrl(text: string, provider: Provider): Promise<string | null> {
+  const voice = provider === 'eleven' ? (getState().progress.settings.elevenVoice ?? '') : '';
+  const cacheKey = provider === 'eleven' ? `eleven|${voice}|${text}` : text;
+  if (urlCache[cacheKey]) return urlCache[cacheKey];
+  if (!supabase || !getState().session) return null;
+  if (provider === 'google' && cloudDown) return null;
+  if (provider === 'eleven' && elevenDown) return null;
+  const { data, error } = await supabase.functions.invoke<{ url?: string }>('tts', { body: { text, provider, voice: voice || undefined } });
   if (error || !data?.url) {
-    // brak klucza (503) albo błąd — do końca sesji używamy głosu urządzenia
-    cloudDown = true;
+    if (provider === 'eleven') elevenDown = true;
+    else cloudDown = true;
     return null;
   }
-  urlCache[text] = data.url;
+  urlCache[cacheKey] = data.url;
   try {
     localStorage.setItem(LS_TTS, JSON.stringify(urlCache));
   } catch {
@@ -49,23 +57,35 @@ async function cloudUrl(text: string): Promise<string | null> {
   return data.url;
 }
 
-export async function speak(text: string, rate = 0.95): Promise<void> {
+function playUrl(url: string, rate: number) {
+  return new Promise<boolean>((resolve) => {
+    const a = new Audio(url);
+    current = a;
+    a.playbackRate = Math.max(0.6, Math.min(1.3, rate / 0.95));
+    a.onended = () => resolve(true);
+    a.onerror = () => resolve(false);
+    a.play().catch(() => resolve(false));
+  });
+}
+
+/**
+ * Odtwarza tekst po włosku. Domyślnie głos Google (słówka, zdania, dialogi);
+ * provider "eleven" — głos ElevenLabs (rozmowy z AI), z przejściem na Google po wyczerpaniu limitu.
+ */
+export async function speak(text: string, rate = 0.95, opts: { provider?: Provider } = {}): Promise<void> {
   stopSpeaking();
   if (getState().progress.settings.voice === 'cloud') {
-    const url = await cloudUrl(text).catch(() => null);
-    if (url) {
-      const ok = await new Promise<boolean>((resolve) => {
-        const a = new Audio(url);
-        current = a;
-        a.playbackRate = Math.max(0.6, Math.min(1.3, rate / 0.95));
-        a.onended = () => resolve(true);
-        a.onerror = () => resolve(false);
-        a.play().catch(() => resolve(false));
-      });
-      if (ok) return;
+    const order: Provider[] = opts.provider === 'eleven' ? ['eleven', 'google'] : ['google'];
+    for (const prov of order) {
+      const url = await cloudUrl(text, prov).catch(() => null);
+      if (url && (await playUrl(url, rate))) return;
     }
   }
   return speakDevice(text, rate);
+}
+
+export function elevenUnavailable() {
+  return elevenDown;
 }
 
 export function isCloudVoiceAvailable() {
