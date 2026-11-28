@@ -2,7 +2,7 @@
 
 Aplikacja (PWA) do nauki włoskiego dla osoby mówiącej po polsku i hiszpańsku. Cel: solidne A2 przed wyjazdem do Włoch w lutym 2027, potem dalej do B1 i B2.
 
-**Aplikacja:** https://karapudabusiness-create.github.io/Italiano-/
+**Aplikacja:** https://parliamo-three.vercel.app/
 Na telefonie otwórz link i wybierz „Dodaj do ekranu początkowego”.
 
 ## Jak działa nauka
@@ -31,7 +31,7 @@ Scenki i rozmowa z poprawkami, ocena pisania, dialogi do słuchania, zdania pod 
 | AI | Supabase Edge Function `ai` → API Claude (klucz w sekretach Supabase) |
 | Głos | Edge Function `tts` → Google Cloud TTS, nagrania w bucket `tts` (opcjonalnie: `GOOGLE_TTS_API_KEY`) |
 | Przypomnienia | Edge Function `push` + pg_cron co 15 min, klucze VAPID generowane automatycznie |
-| Hosting | GitHub Pages (GitHub Actions) |
+| Hosting | Vercel (wdrożenie z GitHuba po każdym pushu); stary adres GitHub Pages przekierowuje |
 
 Postęp działa offline (localStorage) i synchronizuje się z chmurą po zalogowaniu.
 

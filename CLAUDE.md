@@ -5,4 +5,4 @@
 - Logika nauki jest czysta i testowana w `src/engine/` — po zmianach uruchom `npm test` i `npx tsc -b`. Testy interfejsu: `npm run build && npx playwright test` (lokalnie z `CHROME_PATH=/usr/bin/google-chrome`).
 - Dane użytkownika: tabele `progress` i `day_logs` z RLS. Nowe migracje dodawaj jako nowe pliki w `supabase/migrations/`, pisane tak, by dało się je uruchomić wielokrotnie (workflow aplikuje wszystkie przy każdym wdrożeniu).
 - Klucz API Claude nigdy nie trafia do frontendu — tylko przez funkcję `supabase/functions/ai`.
-- Push na `main` wdraża aplikację (GitHub Pages) i backend (Supabase).
+- Push na `main` wdraża aplikację (Vercel, adres https://parliamo-three.vercel.app/) i backend (Supabase przez GitHub Actions). GitHub Pages serwuje tylko przekierowanie z `redirect/`.
