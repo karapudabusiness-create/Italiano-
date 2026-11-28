@@ -25,7 +25,12 @@ interface Body {
   provider?: 'google' | 'eleven';
   voice?: string;
   action?: 'voices' | 'usage';
+  /** content = słówka, zdania, dialogi; chat = rozmowy z AI (mogą zużyć cały limit) */
+  kind?: 'content' | 'chat';
 }
+
+/** Ile limitu może zużyć treść kursu — reszta zostaje na rozmowy z AI */
+const CONTENT_SHARE = Number(Deno.env.get('ELEVENLABS_CONTENT_SHARE') ?? '0.9');
 
 async function elevenVoices(key: string) {
   const r = await fetch(`${ELEVEN}/voices`, { headers: { 'xi-api-key': key } });
@@ -107,6 +112,11 @@ Deno.serve(async (req) => {
 
   let audio: Uint8Array;
   if (provider === 'eleven') {
+    if (body.kind === 'content') {
+      const sub = await fetch(`${ELEVEN}/user/subscription`, { headers: { 'xi-api-key': key } }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (sub && sub.character_limit > 0 && sub.character_count / sub.character_limit >= CONTENT_SHARE)
+        return json(429, { error: 'Rezerwa limitu ElevenLabs zostaje na rozmowy z AI.', quota: true, reserve: true });
+    }
     const r = await fetch(`${ELEVEN}/text-to-speech/${voice}?output_format=mp3_44100_64`, {
       method: 'POST',
       headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },

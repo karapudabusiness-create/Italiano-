@@ -24,6 +24,8 @@ export interface Settings {
   voice: 'cloud' | 'device';
   /** głos ElevenLabs w rozmowach z AI (id); brak = pierwszy dostępny */
   elevenVoice?: string;
+  /** kto czyta słówka, zdania i dialogi: ElevenLabs (plan płatny) albo Google */
+  contentVoice?: 'eleven' | 'google';
   pushMorning: number;
   pushEvening: number;
   /** cele tygodniowe; brak = domyślne wyliczone z celu dziennego */

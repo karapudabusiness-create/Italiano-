@@ -19,6 +19,7 @@ export function ElevenVoices() {
   const session = useApp((s) => s.session);
   const selected = useApp((s) => s.progress.settings.elevenVoice);
   const rate = useApp((s) => s.progress.settings.ttsRate);
+  const contentVoice = useApp((s) => s.progress.settings.contentVoice ?? 'eleven');
   const [voices, setVoices] = useState<Voice[] | null>(null);
   const [usage, setUsage] = useState<{ used: number; limit: number; resetAt?: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -64,8 +65,28 @@ export function ElevenVoices() {
 
   return (
     <section className="card">
-      <p className="eyebrow">Głos w rozmowach z AI · ElevenLabs</p>
-      <p className="small">Scenki i rozmowy z AI czyta wybrany głos ElevenLabs. Słówka, zdania i dialogi czyta głos Google. Po wyczerpaniu miesięcznego limitu rozmowy same przechodzą na Google.</p>
+      <p className="eyebrow">Głos ElevenLabs</p>
+      <label className="field">
+        <span>Słówka, zdania i dialogi</span>
+        <select
+          value={contentVoice}
+          onChange={(e) =>
+            updateProgress((p) => {
+              p.settings = { ...p.settings, contentVoice: e.target.value as 'eleven' | 'google' };
+            })
+          }
+        >
+          <option value="eleven">ElevenLabs</option>
+          <option value="google">Google</option>
+        </select>
+      </label>
+      <p className="small">
+        Rozmowy z AI zawsze czyta ElevenLabs.{' '}
+        {contentVoice === 'eleven'
+          ? 'Słówka, zdania i dialogi też. Gdy zużyjesz 90% miesięcznego limitu, treści kursu przejdą na Google, a resztę zostawię na rozmowy.'
+          : 'Słówka, zdania i dialogi czyta Google.'}{' '}
+        Po wyczerpaniu limitu wszystko przechodzi na Google.
+      </p>
       {usage && usage.limit > 0 && (
         <div className="skill">
           <div className="row between">
@@ -100,7 +121,7 @@ export function ElevenVoices() {
           </ul>
         </div>
       ))}
-      <p className="small muted">Głos w rozmowach: ElevenLabs (elevenlabs.io). Każda próbka i odpowiedź nagrywa się raz, potem odtwarza się z pamięci bez zużywania limitu.</p>
+      <p className="small muted">Głos: ElevenLabs (elevenlabs.io). Każda próbka i odpowiedź nagrywa się raz, potem odtwarza się z pamięci bez zużywania limitu.</p>
     </section>
   );
 }

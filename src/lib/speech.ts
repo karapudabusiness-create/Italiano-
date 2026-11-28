@@ -31,20 +31,30 @@ try {
 let cloudDown = false;
 /** limit ElevenLabs wyczerpany albo brak klucza — do końca sesji rozmowy używają Google */
 let elevenDown = false;
+/** limit prawie wyczerpany: ostatnie 10% zostaje na rozmowy, treści czyta Google */
+let contentReserveHit = false;
 let current: HTMLAudioElement | null = null;
 
 export type Provider = 'google' | 'eleven';
 
-async function cloudUrl(text: string, provider: Provider): Promise<string | null> {
+async function cloudUrl(text: string, provider: Provider, kind: 'content' | 'chat'): Promise<string | null> {
   const voice = provider === 'eleven' ? (getState().progress.settings.elevenVoice ?? '') : '';
   const cacheKey = provider === 'eleven' ? `eleven|${voice}|${text}` : text;
   if (urlCache[cacheKey]) return urlCache[cacheKey];
   if (!supabase || !getState().session) return null;
   if (provider === 'google' && cloudDown) return null;
-  if (provider === 'eleven' && elevenDown) return null;
-  const { data, error } = await supabase.functions.invoke<{ url?: string }>('tts', { body: { text, provider, voice: voice || undefined } });
+  if (provider === 'eleven' && (elevenDown || (kind === 'content' && contentReserveHit))) return null;
+  const { data, error } = await supabase.functions.invoke<{ url?: string }>('tts', { body: { text, provider, voice: voice || undefined, kind } });
   if (error || !data?.url) {
-    if (provider === 'eleven') elevenDown = true;
+    let reserve = false;
+    try {
+      const ctx = (error as { context?: Response } | null)?.context;
+      reserve = !!ctx && ((await ctx.clone().json()) as { reserve?: boolean }).reserve === true;
+    } catch {
+      /* brak szczegółów */
+    }
+    if (provider === 'eleven' && reserve) contentReserveHit = true;
+    else if (provider === 'eleven') elevenDown = true;
     else cloudDown = true;
     return null;
   }
@@ -75,9 +85,11 @@ function playUrl(url: string, rate: number) {
 export async function speak(text: string, rate = 0.95, opts: { provider?: Provider } = {}): Promise<void> {
   stopSpeaking();
   if (getState().progress.settings.voice === 'cloud') {
-    const order: Provider[] = opts.provider === 'eleven' ? ['eleven', 'google'] : ['google'];
+    const chat = opts.provider === 'eleven';
+    const contentEleven = (getState().progress.settings.contentVoice ?? 'eleven') === 'eleven';
+    const order: Provider[] = chat || contentEleven ? ['eleven', 'google'] : ['google'];
     for (const prov of order) {
-      const url = await cloudUrl(text, prov).catch(() => null);
+      const url = await cloudUrl(text, prov, chat ? 'chat' : 'content').catch(() => null);
       if (url && (await playUrl(url, rate))) return;
     }
   }
