@@ -80,9 +80,12 @@ test('zakładki Kurs, AI, Postępy i Ustawienia renderują się', async ({ page 
   await page.getByRole('button', { name: 'Postępy' }).click();
   await expect(page.getByText('Szacowany poziom')).toBeVisible();
   await expect(page.getByText('Zeszyt błędów · 30 dni')).toBeVisible();
-  await page.getByRole('button', { name: 'Ustawienia' }).click();
+  await page.getByRole('button', { name: 'Ustawienia', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Impostazioni' })).toBeVisible();
   await expect(page.getByText('Przypomnienia', { exact: true })).toBeVisible();
   await expect(page.getByText('Konto i chmura')).toBeVisible();
+  // ta sama zębatka zamyka ustawienia i wraca do poprzedniej zakładki
+  await page.getByRole('button', { name: 'Zamknij ustawienia' }).click();
+  await expect(page.getByText('Szacowany poziom')).toBeVisible();
   expect(errors).toEqual([]);
 });
