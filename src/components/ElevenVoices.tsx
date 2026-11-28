@@ -24,6 +24,7 @@ export function ElevenVoices() {
   const [usage, setUsage] = useState<{ used: number; limit: number; resetAt?: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
+  const [catPick, setCatPick] = useState<string | null>(null);
 
   useEffect(() => {
     if (!supabase || !session) return;
@@ -58,10 +59,20 @@ export function ElevenVoices() {
     ? [
         ['Damskie', voices.filter(isFemale)],
         ['Męskie', voices.filter(isMale)],
-        ['Inne', voices.filter((v) => !isFemale(v) && !isMale(v))],
+        ['Pozostałe', voices.filter((v) => !isFemale(v) && !isMale(v))],
       ].filter(([, l]) => (l as Voice[]).length > 0) as [string, Voice[]][]
     : [];
   const current = selected ?? voices?.[0]?.id;
+  // kategoria: ta, w której jest wybrany głos (albo wybrana ręcznie przełącznikiem)
+  const currentCat = groups.find(([, l]) => l.some((v) => v.id === current))?.[0];
+  const cat = catPick ?? currentCat ?? groups[0]?.[0];
+  const catList = groups.find(([t]) => t === cat)?.[1] ?? [];
+  const pickCat = (t: string) => {
+    setCatPick(t);
+    // po zmianie kategorii od razu wybierz pierwszy głos z niej, żeby lista nie była pusta
+    const list = groups.find(([x]) => x === t)?.[1] ?? [];
+    if (list.length && !list.some((v) => v.id === current)) choose(list[0].id);
+  };
 
   return (
     <section className="card">
@@ -103,27 +114,33 @@ export function ElevenVoices() {
       )}
       {err && <p className="small muted">{err}</p>}
       {!voices && !err && <p className="small muted">Ładuję głosy…</p>}
-      {voices && voices.length > 0 && (
-        <div className="voice-row">
-          <label className="sr-only" htmlFor="eleven-voice">
-            Głos
-          </label>
-          <select id="eleven-voice" value={current} onChange={(e) => choose(e.target.value)}>
-            {groups.map(([title, list]) => (
-              <optgroup key={title} label={title}>
-                {list.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                    {v.desc ? ` · ${v.desc}` : ''}
-                  </option>
-                ))}
-              </optgroup>
+      {groups.length > 0 && (
+        <>
+          <div className="seg" role="radiogroup" aria-label="Rodzaj głosu">
+            {groups.map(([title]) => (
+              <button key={title} role="radio" aria-checked={title === cat} className={title === cat ? 'on' : ''} onClick={() => pickCat(title)}>
+                {title === 'Damskie' ? 'Damski' : title === 'Męskie' ? 'Męski' : title}
+              </button>
             ))}
-          </select>
-          <button className="btn small" onClick={() => current && sample(current)} disabled={!!playing || !current} aria-label="Posłuchaj wybranego głosu">
-            {playing ? '…' : '▶ Próbka'}
-          </button>
-        </div>
+          </div>
+          <div className="voice-row">
+            <label className="sr-only" htmlFor="eleven-voice">
+              Głos
+            </label>
+            <select id="eleven-voice" value={catList.some((v) => v.id === current) ? current : ''} onChange={(e) => e.target.value && choose(e.target.value)}>
+              {!catList.some((v) => v.id === current) && <option value="">— wybierz głos —</option>}
+              {catList.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                  {v.desc ? ` · ${v.desc}` : ''}
+                </option>
+              ))}
+            </select>
+            <button className="btn small" onClick={() => sample(catList.some((v) => v.id === current) ? current! : catList[0].id)} disabled={!!playing || !catList.length} aria-label="Posłuchaj głosu">
+              {playing ? '…' : '▶ Próbka'}
+            </button>
+          </div>
+        </>
       )}
       <p className="small muted">Głos: ElevenLabs (elevenlabs.io). Każda próbka i odpowiedź nagrywa się raz, potem odtwarza się z pamięci bez zużywania limitu.</p>
     </section>

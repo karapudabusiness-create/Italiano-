@@ -142,52 +142,64 @@ function Settings() {
     updateProgress((p) => {
       p.settings = { ...p.settings, ...patch };
     });
+  const weekly = s.weekly ?? defaultWeeklyGoals(s.goalMin);
+  const setWeekly = (patch: Partial<typeof weekly>) => set({ weekly: { ...weekly, ...patch } });
   return (
-    <section className="card">
-      <p className="eyebrow">Ustawienia</p>
-      <label className="field">
-        <span>Dzienny cel (min)</span>
-        <input type="number" min={10} max={180} step={5} value={s.goalMin} onChange={(e) => set({ goalMin: Math.max(10, Number(e.target.value) || 60) })} />
-      </label>
-      <label className="field">
-        <span>Cel tygodniowy (min)</span>
-        <input type="number" min={30} max={1500} step={10} value={(s.weekly ?? defaultWeeklyGoals(s.goalMin)).minutes} onChange={(e) => set({ weekly: { ...(s.weekly ?? defaultWeeklyGoals(s.goalMin)), minutes: Math.max(30, Number(e.target.value) || 360) } })} />
-      </label>
-      <label className="field">
-        <span>Dni nauki w tygodniu</span>
-        <input type="number" min={1} max={7} value={(s.weekly ?? defaultWeeklyGoals(s.goalMin)).days} onChange={(e) => set({ weekly: { ...(s.weekly ?? defaultWeeklyGoals(s.goalMin)), days: Math.min(7, Math.max(1, Number(e.target.value) || 6)) } })} />
-      </label>
-      <label className="field">
-        <span>Nowe karty w tygodniu</span>
-        <input type="number" min={10} max={500} step={5} value={(s.weekly ?? defaultWeeklyGoals(s.goalMin)).newCards} onChange={(e) => set({ weekly: { ...(s.weekly ?? defaultWeeklyGoals(s.goalMin)), newCards: Math.max(10, Number(e.target.value) || 90) } })} />
-      </label>
-      <label className="field">
-        <span>Data wyjazdu</span>
-        <input type="date" value={s.targetDate} onChange={(e) => e.target.value && set({ targetDate: e.target.value })} />
-      </label>
-      <label className="field">
-        <span>Cel: opanowane karty</span>
-        <input type="number" min={100} max={5000} step={50} value={s.targetKnown} onChange={(e) => set({ targetKnown: Math.max(100, Number(e.target.value) || 900) })} />
-      </label>
-      <label className="field">
-        <span>Tempo mowy</span>
-        <input type="range" min={0.6} max={1.2} step={0.05} value={s.ttsRate} onChange={(e) => set({ ttsRate: Number(e.target.value) })} />
-      </label>
-      <label className="field">
-        <span>Głos</span>
-        <select value={s.voice} onChange={(e) => set({ voice: e.target.value as 'cloud' | 'device' })}>
-          <option value="cloud">Naturalny (chmura)</option>
-          <option value="device">Systemowy telefonu</option>
-        </select>
-      </label>
-      <button className="btn small ghost" onClick={() => speak('Buongiorno! Vorrei un cappuccino, per favore.', s.ttsRate)}>
-        Posłuchaj próbki
-      </button>
-      <label className="field check">
-        <input type="checkbox" checked={s.showEsHint} onChange={(e) => set({ showEsHint: e.target.checked })} />
-        <span>Pokazuj hiszpańskie odpowiedniki przy nowych słowach</span>
-      </label>
-    </section>
+    <>
+      <section className="card">
+        <p className="eyebrow">Cele</p>
+        <div className="fields">
+          <label className="fld">
+            <span>Dziennie (min)</span>
+            <input type="number" inputMode="numeric" min={10} max={180} step={5} value={s.goalMin} onChange={(e) => set({ goalMin: Math.max(10, Number(e.target.value) || 60) })} />
+          </label>
+          <label className="fld">
+            <span>Tygodniowo (min)</span>
+            <input type="number" inputMode="numeric" min={30} max={1500} step={10} value={weekly.minutes} onChange={(e) => setWeekly({ minutes: Math.max(30, Number(e.target.value) || 360) })} />
+          </label>
+          <label className="fld">
+            <span>Dni nauki / tydzień</span>
+            <input type="number" inputMode="numeric" min={1} max={7} value={weekly.days} onChange={(e) => setWeekly({ days: Math.min(7, Math.max(1, Number(e.target.value) || 6)) })} />
+          </label>
+          <label className="fld">
+            <span>Nowe karty / tydzień</span>
+            <input type="number" inputMode="numeric" min={10} max={500} step={5} value={weekly.newCards} onChange={(e) => setWeekly({ newCards: Math.max(10, Number(e.target.value) || 90) })} />
+          </label>
+          <label className="fld wide">
+            <span>Data wyjazdu</span>
+            <input type="date" value={s.targetDate} onChange={(e) => e.target.value && set({ targetDate: e.target.value })} />
+          </label>
+          <label className="fld wide">
+            <span>Cel na dzień wyjazdu: opanowane karty</span>
+            <input type="number" inputMode="numeric" min={100} max={5000} step={50} value={s.targetKnown} onChange={(e) => set({ targetKnown: Math.max(100, Number(e.target.value) || 900) })} />
+          </label>
+        </div>
+      </section>
+
+      <section className="card">
+        <p className="eyebrow">Wymowa i nauka</p>
+        <label className="fld">
+          <span>Głos</span>
+          <select value={s.voice} onChange={(e) => set({ voice: e.target.value as 'cloud' | 'device' })}>
+            <option value="cloud">Naturalny (chmura)</option>
+            <option value="device">Systemowy telefonu</option>
+          </select>
+        </label>
+        <label className="fld">
+          <span>
+            Tempo mowy: <b>{Math.round(s.ttsRate * 100)}%</b>
+          </span>
+          <input type="range" min={0.6} max={1.2} step={0.05} value={s.ttsRate} onChange={(e) => set({ ttsRate: Number(e.target.value) })} />
+        </label>
+        <button className="btn small ghost" onClick={() => speak('Buongiorno! Vorrei un cappuccino, per favore.', s.ttsRate)}>
+          ▶ Posłuchaj próbki
+        </button>
+        <label className="field check">
+          <input type="checkbox" checked={s.showEsHint} onChange={(e) => set({ showEsHint: e.target.checked })} />
+          <span>Pokazuj hiszpańskie odpowiedniki przy nowych słowach</span>
+        </label>
+      </section>
+    </>
   );
 }
 
