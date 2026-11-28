@@ -132,7 +132,8 @@ function Chat() {
         'Rozpocznij scenkę pierwszą kwestią. JSON: {"reply":"po włosku","reply_pl":"tłumaczenie","hints":["2 proste odpowiedzi, które uczeń może powiedzieć po włosku"]}',
         { tier: 'quick', maxTokens: 500 },
       );
-      setTurns([{ role: 'assistant', it: r.reply, pl: r.reply_pl, hints: r.hints?.slice(0, 3) }]);
+      if (!r?.reply?.trim()) throw new Error('AI nie rozpoczęło scenki. Spróbuj ponownie.');
+      setTurns([{ role: 'assistant', it: r.reply, pl: r.reply_pl, hints: Array.isArray(r.hints) ? r.hints.slice(0, 3) : [] }]);
       if (ttsSupported()) void speak(r.reply, rate, { provider: 'eleven' });
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Błąd');
@@ -341,13 +342,13 @@ function Writing() {
     setRes(null);
     setText('');
     try {
-      setTask(
-        await askJson(
-          learnerContext(course.cards, course.unitTitles),
-          'Wymyśl jedno krótkie zadanie pisemne (3–5 zdań po włosku) dopasowane do przerobionych tematów i życia ucznia (wyjazd do Włoch, studia, sport). JSON: {"task_pl":"polecenie po polsku","example_start":"przykładowy początek po włosku, 3–6 słów"}',
-          { tier: 'quick', maxTokens: 300 },
-        ),
+      const t = await askJson<{ task_pl?: string; example_start?: string }>(
+        learnerContext(course.cards, course.unitTitles),
+        'Wymyśl jedno krótkie zadanie pisemne (3–5 zdań po włosku) dopasowane do przerobionych tematów i życia ucznia (wyjazd do Włoch, studia, sport). JSON: {"task_pl":"polecenie po polsku","example_start":"przykładowy początek po włosku, 3–6 słów"}',
+        { tier: 'quick', maxTokens: 700 },
       );
+      if (!t?.task_pl?.trim()) throw new Error('AI nie podało zadania. Spróbuj ponownie.');
+      setTask({ task_pl: t.task_pl.trim(), example_start: (t.example_start ?? '').trim() });
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Błąd');
     } finally {
@@ -383,12 +384,22 @@ function Writing() {
 
   return (
     <div className="stack-gap">
-      {err && <p className="error">{err}</p>}
+      {busy && !task && <p className="card muted">AI układa zadanie…</p>}
+      {err && (
+        <div className="card">
+          <p className="error">{err}</p>
+          {!task && (
+            <button className="btn primary" onClick={newTask} disabled={busy}>
+              Spróbuj ponownie
+            </button>
+          )}
+        </div>
+      )}
       {task && (
         <div className="card">
           <p className="eyebrow">Zadanie</p>
           <p>{task.task_pl}</p>
-          <p className="muted small">Na początek: {task.example_start}…</p>
+          {task.example_start && <p className="muted small">Na początek: {task.example_start}…</p>}
         </div>
       )}
       {!res && task && (
@@ -450,13 +461,13 @@ function Listening() {
     setPicked({});
     setShowText(false);
     try {
-      setD(
-        await askJson<Dialog>(
+      const dlg = await askJson<Dialog>(
           learnerContext(course.cards, course.unitTitles),
           'Napisz krótki, naturalny dialog po włosku (8–12 kwestii, dwie osoby A i B) w codziennej sytuacji z przerobionych tematów. Ok. 90% słów ma być znanych uczniowi. Dodaj 3 pytania sprawdzające rozumienie (po polsku, 3 odpowiedzi do wyboru) i 3–5 nowych słów. JSON: {"title":"tytuł po polsku","lines":[{"who":"A","it":"…","pl":"…"}],"questions":[{"q":"…","options":["…","…","…"],"answer":0}],"words":[{"it":"…","pl":"…"}]}',
-          { tier: 'default', maxTokens: 2000 },
-        ),
-      );
+          { tier: 'default', maxTokens: 2500 },
+        );
+      if (!Array.isArray(dlg?.lines) || !dlg.lines.length) throw new Error('AI nie przygotowało dialogu. Spróbuj ponownie.');
+      setD({ ...dlg, questions: Array.isArray(dlg.questions) ? dlg.questions.filter((q) => Array.isArray(q.options)) : [], words: Array.isArray(dlg.words) ? dlg.words : [] });
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Błąd');
     } finally {
@@ -485,8 +496,16 @@ function Listening() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (busy) return <p className="muted">Układam dialog…</p>;
-  if (err) return <p className="error">{err}</p>;
+  if (busy) return <p className="card muted">AI układa dialog…</p>;
+  if (err)
+    return (
+      <div className="card">
+        <p className="error">{err}</p>
+        <button className="btn primary" onClick={load}>
+          Spróbuj ponownie
+        </button>
+      </div>
+    );
   if (!d) return null;
   return (
     <div className="stack-gap">
