@@ -19,6 +19,7 @@ interface Active {
   kind: SessionKind;
   unitId?: string;
   tasks?: Task[];
+  weakIds?: string[];
   key: number;
 }
 
@@ -31,7 +32,7 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [tab]);
 
-  const start = (kind: SessionKind, unitId?: string, tasks?: Task[]) => setActive({ kind, unitId, tasks, key: Date.now() });
+  const start = (kind: SessionKind, unitId?: string, tasks?: Task[], weakIds?: string[]) => setActive({ kind, unitId, tasks, weakIds, key: Date.now() });
 
   return (
     <div className="app">
@@ -39,7 +40,7 @@ export default function App() {
         {tab === 'oggi' && <Today start={(k) => start(k)} openAi={() => setTab('ai')} />}
         {tab === 'corso' && <Course startUnit={(u) => start('new', u)} />}
         {tab === 'ai' && <Ai startDrill={(t) => start('weak', undefined, t)} />}
-        {tab === 'progressi' && <Stats start={(k) => start(k)} />}
+        {tab === 'progressi' && <Stats start={(k) => start(k)} trainIds={(ids) => start('weak', undefined, undefined, ids)} />}
       </main>
       <nav className="tabs" aria-label="Nawigacja">
         {TABS.map((t) => (
@@ -51,7 +52,7 @@ export default function App() {
           </button>
         ))}
       </nav>
-      {active && <SessionView key={active.key} kind={active.kind} unitId={active.unitId} presetTasks={active.tasks} onClose={() => setActive(null)} />}
+      {active && <SessionView key={active.key} kind={active.kind} unitId={active.unitId} presetTasks={active.tasks} weakIds={active.weakIds} onClose={() => setActive(null)} />}
     </div>
   );
 }

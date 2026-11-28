@@ -20,7 +20,10 @@ export type Mode =
   | 'trMc' // ES → wybierz IT
   | 'trType' // ES → wpisz IT
   | 'ffMc' // fałszywy przyjaciel: co znaczy?
-  | 'ffType'; // PL → wpisz włoskie słowo
+  | 'ffType' // PL → wpisz włoskie słowo
+  | 'gMc' // gramatyka: wybierz brakujący element
+  | 'gType' // gramatyka: wpisz brakujący element
+  | 'sentence'; // przetłumacz całe zdanie PL → IT
 
 export interface Task {
   cardId: string;
@@ -57,6 +60,7 @@ export function pickMode(card: Card, st: CardState | undefined, caps: Caps, rnd 
   if (card.kind === 'cj') return stage <= 1 ? 'cjMc' : 'cjType';
   if (card.kind === 'tr') return stage <= 1 ? 'trMc' : 'trType';
   if (card.kind === 'ff') return stage <= 2 ? 'ffMc' : 'ffType';
+  if (card.kind === 'g') return stage <= 2 ? 'gMc' : 'gType';
 
   const options: Mode[] = [];
   if (stage <= 1) {
@@ -70,8 +74,10 @@ export function pickMode(card: Card, st: CardState | undefined, caps: Caps, rnd 
     if (clozeTarget(card)) options.push('cloze', 'cloze');
     if (orderable(card)) options.push('order');
     if (isNoun(card)) options.push('article');
+    if (sentenceable(card)) options.push('sentence');
   } else {
     options.push('typePl', 'speak');
+    if (sentenceable(card)) options.push('sentence', 'sentence');
     if (clozeTarget(card)) options.push('cloze');
     if (caps.tts) options.push('dict');
     if (orderable(card)) options.push('order');
@@ -79,7 +85,13 @@ export function pickMode(card: Card, st: CardState | undefined, caps: Caps, rnd 
   return pick(options, rnd);
 }
 
-export const PRODUCTIVE: Mode[] = ['typePl', 'cloze', 'dict', 'speak', 'cjType', 'trType', 'ffType'];
+export const PRODUCTIVE: Mode[] = ['typePl', 'cloze', 'dict', 'speak', 'cjType', 'trType', 'ffType', 'gType', 'sentence'];
+
+/** Zdanie przykładowe nadaje się do tłumaczenia w całości (3–10 słów, z tłumaczeniem) */
+export function sentenceable(card: Card) {
+  const n = card.exIt?.split(/\s+/).length ?? 0;
+  return !!card.exPl && n >= 3 && n <= 10;
+}
 
 interface BuildArgs {
   kind: SessionKind;
@@ -128,7 +140,7 @@ export function buildSession(a: BuildArgs): Task[] {
     return pool.map((id) => {
       const card = a.cards.get(id)!;
       const mode: Mode =
-        card.kind === 'cj' ? 'cjType' : card.kind === 'tr' ? 'trType' : card.kind === 'ff' ? 'ffType' : clozeTarget(card) && Math.random() < 0.4 ? 'cloze' : 'typePl';
+        card.kind === 'cj' ? 'cjType' : card.kind === 'tr' ? 'trType' : card.kind === 'ff' ? 'ffType' : card.kind === 'g' ? 'gType' : clozeTarget(card) && Math.random() < 0.4 ? 'cloze' : sentenceable(card) && Math.random() < 0.3 ? 'sentence' : 'typePl';
       return { cardId: id, mode, person: card.kind === 'cj' ? Math.floor(Math.random() * 6) : undefined };
     });
   }
@@ -151,6 +163,7 @@ export function followUp(card: Card, caps: Caps): Mode[] {
   if (card.kind === 'cj') return ['cjMc', 'cjType'];
   if (card.kind === 'tr') return ['trMc', 'trType'];
   if (card.kind === 'ff') return ['ffMc'];
+  if (card.kind === 'g') return ['gMc', 'gType'];
   return [pick(caps.tts ? ['mcIt', 'listen'] : ['mcIt']), 'mcPl', 'typePl'];
 }
 
@@ -182,7 +195,7 @@ export function buildPlacement(unitIds: string[], cards: Map<string, Card>, perU
     const ids = shuffle([...cards.values()].filter((c) => c.unit === u).map((c) => c.id)).slice(0, perUnit);
     for (const id of ids) {
       const c = cards.get(id)!;
-      const mode: Mode = c.kind === 'cj' ? 'cjType' : c.kind === 'tr' ? 'trType' : c.kind === 'ff' ? 'ffMc' : 'typePl';
+      const mode: Mode = c.kind === 'cj' ? 'cjType' : c.kind === 'tr' ? 'trType' : c.kind === 'ff' ? 'ffMc' : c.kind === 'g' ? 'gMc' : 'typePl';
       out.push({ cardId: id, mode, person: c.kind === 'cj' ? Math.floor(Math.random() * 6) : undefined });
     }
   }

@@ -8,7 +8,8 @@ export type ErrorTag =
   | 'pisownia'
   | 'słownictwo'
   | 'ze słuchu'
-  | 'szyk';
+  | 'szyk'
+  | 'przyimki';
 
 export const TAG_LABEL: Record<ErrorTag, string> = {
   akcent: 'Akcenty (à, è, ì, ò, ù)',
@@ -19,6 +20,7 @@ export const TAG_LABEL: Record<ErrorTag, string> = {
   słownictwo: 'Słownictwo',
   'ze słuchu': 'Rozumienie ze słuchu',
   szyk: 'Szyk zdania',
+  przyimki: 'Przyimki (a, in, da, di…)',
 };
 
 export interface CheckResult {
@@ -138,4 +140,15 @@ export function check(given: string, expected: string | string[], opts: CheckOpt
     if (/(ción|dad|ll|ñ)/.test(g)) tags.push('hiszpański');
   }
   return { ok: false, rating: 1, tags, expected: shown };
+}
+
+const PREPS = /^(a|in|da|di|per|con|su|tra|fra)$|^(al|allo|alla|all'|ai|agli|alle|dal|dallo|dalla|dall'|dai|dagli|dalle|del|dello|della|dell'|dei|degli|delle|nel|nello|nella|nell'|nei|negli|nelle|sul|sullo|sulla|sull'|sui|sugli|sulle)$/;
+const ARTS = /^(il|lo|la|l'|i|gli|le|un|uno|una|un')$/;
+
+/** Typ błędu dla ćwiczenia gramatycznego na podstawie poprawnej odpowiedzi */
+export function gramTag(answer: string): ErrorTag {
+  const a = norm(answer);
+  if (ARTS.test(a)) return 'rodzajnik';
+  if (PREPS.test(a)) return 'przyimki';
+  return 'odmiana';
 }

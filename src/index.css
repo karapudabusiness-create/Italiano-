@@ -162,6 +162,9 @@ p { margin: 0.35em 0; }
 .corr.bad { background: var(--warn-soft); }
 .hints { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { border: 1px dashed var(--blue); background: transparent; color: var(--blue); border-radius: 99px; padding: 6px 12px; font-size: 14px; cursor: pointer; text-align: left; }
+.chip.on { background: var(--blue); color: #fff; border-style: solid; }
+.mistakes { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 8px; }
+.mistakes li { display: flex; flex-direction: column; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
 .wordlist { margin: 4px 0; padding-left: 18px; }
 .errs { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 8px; }
 .errs li span { display: block; font-size: 14px; color: var(--muted); }

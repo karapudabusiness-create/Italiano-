@@ -29,6 +29,14 @@ export interface TestResult {
   n: number;
 }
 
+export interface Mistake {
+  id: string; // karta
+  given: string;
+  expected: string;
+  tags: ErrorTag[];
+  at: number;
+}
+
 export interface Progress {
   v: 1;
   createdAt: number;
@@ -42,6 +50,8 @@ export interface Progress {
   aiUnits: Unit[];
   /** test na start: zrobiony lub pominięty */
   placementDone?: boolean;
+  /** zeszyt błędów: ostatnie pomyłki */
+  mistakes?: Mistake[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -130,5 +140,9 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     tests,
     aiUnits: [...units.values()],
     placementDone: a.placementDone || b.placementDone,
+    mistakes: [...(older.mistakes ?? []), ...(newer.mistakes ?? [])]
+      .filter((m, i, arr) => arr.findIndex((x) => x.at === m.at && x.id === m.id) === i)
+      .sort((x, y) => x.at - y.at)
+      .slice(-150),
   };
 }

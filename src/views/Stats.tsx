@@ -5,10 +5,10 @@ import { useCourse } from '../lib/useCourse';
 import { accuracy, computePace, weakTags } from '../engine/pace';
 import { dayKey, totalSec } from '../engine/progress';
 import { isKnown } from '../engine/srs';
-import { TAG_LABEL } from '../engine/check';
+import { TAG_LABEL, type ErrorTag } from '../engine/check';
 import type { SessionKind } from '../engine/session';
 
-export function Stats({ start }: { start: (k: SessionKind) => void }) {
+export function Stats({ start, trainIds }: { start: (k: SessionKind) => void; trainIds: (ids: string[]) => void }) {
   const progress = useApp((s) => s.progress);
   const logs = useApp((s) => s.logs);
   const course = useCourse();
@@ -119,6 +119,8 @@ export function Stats({ start }: { start: (k: SessionKind) => void }) {
           ))
         )}
       </section>
+
+      <Mistakes trainIds={trainIds} />
 
       <section className="card">
         <p className="eyebrow">Test tygodniowy</p>
@@ -295,6 +297,54 @@ function Backup() {
       </div>
       <textarea rows={3} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="Wklej kopię, żeby przywrócić" />
       {msg && <p className="small">{msg}</p>}
+    </section>
+  );
+}
+
+function Mistakes({ trainIds }: { trainIds: (ids: string[]) => void }) {
+  const mistakes = useApp((s) => s.progress.mistakes ?? []);
+  const course = useCourse();
+  const [tag, setTag] = useState<ErrorTag | 'all'>('all');
+  const recent = mistakes.filter((m) => Date.now() - m.at < 30 * 86_400_000);
+  const counts = new Map<ErrorTag, number>();
+  recent.forEach((m) => m.tags.forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)));
+  const list = recent
+    .filter((m) => tag === 'all' || m.tags.includes(tag))
+    .slice()
+    .reverse()
+    .filter((m, i, arr) => arr.findIndex((x) => x.id === m.id) === i && course.cards.has(m.id));
+  return (
+    <section className="card">
+      <p className="eyebrow">Zeszyt błędów · 30 dni</p>
+      {recent.length === 0 ? (
+        <p className="small muted">Na razie pusto. Tu zbierają się Twoje pomyłki z ćwiczeń.</p>
+      ) : (
+        <>
+          <div className="hints">
+            <button className={'chip' + (tag === 'all' ? ' on' : '')} onClick={() => setTag('all')}>
+              Wszystkie ({recent.length})
+            </button>
+            {[...counts.entries()].sort((a, b) => b[1] - a[1]).map(([t, n]) => (
+              <button key={t} className={'chip' + (tag === t ? ' on' : '')} onClick={() => setTag(t)}>
+                {TAG_LABEL[t]} ({n})
+              </button>
+            ))}
+          </div>
+          <ul className="mistakes">
+            {list.slice(0, 12).map((m) => (
+              <li key={m.id + m.at}>
+                <span className="small muted">{course.cards.get(m.id)?.pl}</span>
+                <span>
+                  {m.given ? <s>{m.given}</s> : <i className="muted">brak odpowiedzi</i>} → <b>{m.expected}</b>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <button className="btn primary" onClick={() => trainIds(list.map((m) => m.id).slice(0, 14))}>
+            Trenuj te karty ({Math.min(14, list.length)})
+          </button>
+        </>
+      )}
     </section>
   );
 }

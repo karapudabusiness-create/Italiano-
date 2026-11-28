@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
     },
     body: JSON.stringify({
       model: MODELS[body.tier ?? 'default'] ?? MODELS.default,
-      max_tokens: Math.min(body.maxTokens ?? 1200, 4000),
+      max_tokens: Math.min(body.maxTokens ?? 1200, 8000),
       system: body.system,
       messages: body.messages.slice(-30).map((m) => ({ role: m.role, content: String(m.content).slice(0, 8000) })),
     }),

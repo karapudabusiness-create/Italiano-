@@ -20,6 +20,9 @@ export type BridgeRow = [es: string, it: string, pl: string, rule: string];
 /** Fałszywy przyjaciel: [włoski, polskie znaczenie, pułapka (znaczenie hiszpańskiego podobnego słowa), hiszpańskie słowo] */
 export type FalseFriendRow = [it: string, pl: string, trapPl: string, esWord: string];
 
+/** Ćwiczenie gramatyczne: [zdanie z luką ___, poprawna odpowiedź, opcje rozdzielone |, tłumaczenie PL, wyjaśnienie] */
+export type GramRow = [sentence: string, answer: string, options: string, pl: string, why: string];
+
 export interface Unit {
   id: string;
   week: number;
@@ -33,6 +36,7 @@ export interface Unit {
   conj?: ConjEntry[];
   bridge?: BridgeRow[];
   ff?: FalseFriendRow[];
+  gram?: GramRow[];
   source?: 'course' | 'ai';
 }
 

@@ -1,6 +1,6 @@
 import type { Unit } from '../content/types';
 
-export type CardKind = 'v' | 'cj' | 'tr' | 'ff';
+export type CardKind = 'v' | 'cj' | 'tr' | 'ff' | 'g';
 
 /** Karta to najmniejsza jednostka, którą system planuje do powtórki. */
 export interface Card {
@@ -20,6 +20,10 @@ export interface Card {
   rule?: string;
   // tylko dla fałszywych przyjaciół
   trapPl?: string;
+  // tylko dla gramatyki: zdanie z luką, opcje, wyjaśnienie
+  gap?: string;
+  options?: string[];
+  why?: string;
 }
 
 const ARTICLE_RE = /^(il|lo|la|i|gli|le|l’|l')\s?/i;
@@ -67,6 +71,10 @@ export function buildCatalog(units: Unit[]): { cards: Map<string, Card>; order: 
       }
     });
     conjQueue.forEach((c) => add(conjCard(u.id, c)));
+    // ćwiczenia gramatyczne na końcu jednostki, gdy słownictwo jest już wprowadzone
+    u.gram?.forEach(([gap, it, opts, pl, why], i) =>
+      add({ id: `g:${u.id}:${i}`, kind: 'g', unit: u.id, it, pl, es: '', gap, options: opts.split('|').map((o) => o.trim()), why }),
+    );
   }
   return { cards, order };
 }

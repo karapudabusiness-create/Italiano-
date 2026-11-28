@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card } from '../engine/catalog';
 import { splitArticle, synonymsFor } from '../engine/catalog';
-import { check, TAG_LABEL, type CheckResult, type ErrorTag } from '../engine/check';
+import { check, gramTag, norm, stripAccents, lev, TAG_LABEL, type CheckResult, type ErrorTag } from '../engine/check';
 import { newCardState, review, type Rating } from '../engine/srs';
 import { applyPlacement, buildPlacement, buildSession, clozeTarget, followUp, shuffle, type Mode, type SessionKind, type Task } from '../engine/session';
 import { UNITS } from '../content/course';
@@ -10,7 +10,7 @@ import { PERSONS } from '../content/course';
 import { activity, getState, recordAnswer, resetActivity, updateProgress, updateToday, useApp } from '../lib/store';
 import { useCourse } from '../lib/useCourse';
 import { speak, listen, sttSupported, ttsSupported } from '../lib/speech';
-import { aiAvailable, ask, learnerContext } from '../lib/ai';
+import { aiAvailable, ask, askJson, learnerContext } from '../lib/ai';
 import type { ActivityKind } from '../engine/progress';
 import { Note } from '../components/Note';
 import { TEMP_CARDS } from './aiTasks';
@@ -19,6 +19,7 @@ interface Props {
   kind: SessionKind;
   unitId?: string;
   presetTasks?: Task[];
+  weakIds?: string[];
   onClose: () => void;
 }
 
@@ -36,7 +37,7 @@ export interface Answer extends CheckResult {
   given: string;
 }
 
-export function SessionView({ kind, unitId, presetTasks, onClose }: Props) {
+export function SessionView({ kind, unitId, presetTasks, weakIds, onClose }: Props) {
   const course = useCourse();
   const caps = useMemo(() => ({ tts: ttsSupported() }), []);
   const rate = useApp((s) => s.progress.settings.ttsRate);
@@ -58,7 +59,7 @@ export function SessionView({ kind, unitId, presetTasks, onClose }: Props) {
       presetTasks ??
       (kind === 'placement'
         ? buildPlacement(UNITS.map((u) => u.id), course.cards)
-        : buildSession({ kind, cards: course.cards, order: course.order, progress: p, caps, newLeft: pace.left, unitId }));
+        : buildSession({ kind, cards: course.cards, order: course.order, progress: p, caps, newLeft: pace.left, unitId, weakCardIds: weakIds }));
     setQueue(tasks);
     // notatka gramatyczna przy pierwszym wejściu w jednostkę
     const firstNew = tasks.find((t) => t.isNew);
@@ -105,7 +106,7 @@ export function SessionView({ kind, unitId, presetTasks, onClose }: Props) {
       if (!p.cards[c.id]) p.cards[c.id] = { s: 4, d: 3.5, due: now + 4 * 86_400_000, last: now, stage: 3, reps: 1, lapses: 0, seen: now };
     });
     scored.current.add(c.id);
-    const verify: Mode = c.kind === 'cj' ? 'cjType' : c.kind === 'tr' ? 'trType' : c.kind === 'ff' ? 'ffType' : 'typePl';
+    const verify: Mode = c.kind === 'cj' ? 'cjType' : c.kind === 'tr' ? 'trType' : c.kind === 'ff' ? 'ffType' : c.kind === 'g' ? 'gType' : 'typePl';
     insertAt(idx + 3, { cardId: c.id, mode: verify, person: task.person });
     setIdx((i) => i + 1);
   }
@@ -125,6 +126,7 @@ export function SessionView({ kind, unitId, presetTasks, onClose }: Props) {
       const now = Date.now();
       updateProgress((p) => {
         const prev = p.cards[card.id] ?? newCardState(now);
+        if (!a.ok) p.mistakes = [...(p.mistakes ?? []), { id: card.id, given: a.given, expected: a.expected, tags: a.tags, at: now }].slice(-150);
         if (!scored.current.has(card.id) || !a.ok) {
           p.cards[card.id] = review(prev, a.rating as Rating, now);
           scored.current.add(card.id);
@@ -246,7 +248,7 @@ function Intro({ card, rate, onNext, onKnow }: { card: Card; rate: number; onNex
   }, [card, rate]);
   return (
     <div className="intro">
-      <p className="eyebrow">{card.kind === 'cj' ? `Odmiana · ${card.tense}` : card.kind === 'tr' ? `Most ES→IT · ${card.rule}` : card.kind === 'ff' ? 'Fałszywy przyjaciel' : 'Nowe'}</p>
+      <p className="eyebrow">{card.kind === 'cj' ? `Odmiana · ${card.tense}` : card.kind === 'tr' ? `Most ES→IT · ${card.rule}` : card.kind === 'ff' ? 'Fałszywy przyjaciel' : card.kind === 'g' ? 'Gramatyka' : 'Nowe'}</p>
       {card.kind === 'cj' ? (
         <>
           <h2 className="word">{card.it}</h2>
@@ -271,6 +273,12 @@ function Intro({ card, rate, onNext, onKnow }: { card: Card; rate: number; onNex
           <p className="arrow">↓ {card.rule}</p>
           <h2 className="word">{card.it}</h2>
           <p className="trans">{card.pl}</p>
+        </>
+      ) : card.kind === 'g' ? (
+        <>
+          <h2 className="prompt">{card.gap!.replace('___', card.it)}</h2>
+          <p className="trans">{card.pl}</p>
+          <p className="trap">{card.why}</p>
         </>
       ) : card.kind === 'ff' ? (
         <>
@@ -372,6 +380,9 @@ function Exercise(p: ExProps) {
   if (m === 'trType') return <Typed {...p} label="Przełóż z hiszpańskiego" prompt={card.es} sub={card.pl} expected={card.it} es={[card.es]} audioAfter={card.it} />;
   if (m === 'ffMc')
     return <MC {...p} prompt={card.it} correct={card.pl} options={[card.trapPl!, ...distractors(card, p.course, 'pl', 2)]} label="Co to znaczy po włosku?" tag="hiszpański" />;
+  if (m === 'gMc') return <MC {...p} prompt={card.gap!} sub={card.pl} correct={card.it} options={card.options!.filter((o) => o !== card.it)} label="Uzupełnij lukę" tag={gramTag(card.it)} />;
+  if (m === 'gType') return <Typed {...p} label="Uzupełnij lukę" prompt={card.gap!} sub={card.pl} expected={card.it} forceTag={gramTag(card.it)} audioAfter={card.gap!.replace('___', card.it)} />;
+  if (m === 'sentence') return <SentenceEx {...p} />;
   if (m === 'ffType') return <Typed {...p} label="Napisz po włosku" prompt={card.pl} expected={card.it} es={[card.es]} />;
   return null;
 }
@@ -444,6 +455,7 @@ function Typed(
     audioFirst?: string;
     audioAfter?: string;
     synonyms?: string[];
+    forceTag?: ErrorTag;
   },
 ) {
   const [val, setVal] = useState('');
@@ -464,6 +476,7 @@ function Typed(
       const hit = p.synonyms.find((sy) => check(val, sy).ok);
       if (hit) r = { ok: true, rating: 3, tags: [], expected: p.expected, note: `Też poprawnie („${hit}”), ale ta karta uczy słowa: ${p.expected}` };
     }
+    if (!r.ok && p.forceTag) r = { ...r, tags: [p.forceTag] };
     const slow = Date.now() - t0.current > 15000;
     const rating = (r.ok && r.rating === 3 && slow ? 2 : r.rating) as Rating;
     p.onAnswer({ ...r, rating: r.ok && !slow && r.rating === 3 && (Date.now() - t0.current) < 4000 ? 4 : rating, given: val });
@@ -710,6 +723,109 @@ function Summary({ kind, stats, empty, minutes, onClose, cards }: { kind: Sessio
           Gotowe
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Tłumaczenie całego zdania: najpierw porównanie dosłowne, potem ocena sensu przez AI (albo samoocena offline) */
+function SentenceEx(p: ExProps) {
+  const { card } = p;
+  const [val, setVal] = useState('');
+  const [phase, setPhase] = useState<'ask' | 'checking' | 'self'>('ask');
+  const [listening, setListening] = useState(false);
+  const stopRef = useRef<() => void>(() => {});
+  const inp = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => inp.current?.focus(), []);
+
+  const finish = (a: Answer) => {
+    p.onAnswer(a);
+    void speak(card.exIt!, p.rate);
+  };
+
+  const submit = async () => {
+    stopRef.current();
+    const g = norm(val);
+    const e = norm(card.exIt!);
+    if (g === e) return finish({ ok: true, rating: 3, tags: [], expected: card.exIt!, given: val });
+    if (stripAccents(g) === stripAccents(e)) return finish({ ok: true, rating: 2, tags: ['akcent'], expected: card.exIt!, given: val, note: `Uważaj na akcenty: ${card.exIt}` });
+    if (lev(stripAccents(g), stripAccents(e)) <= 1) return finish({ ok: true, rating: 2, tags: ['pisownia'], expected: card.exIt!, given: val, note: `Literówka. Poprawnie: ${card.exIt}` });
+    if (!aiAvailable()) return setPhase('self');
+    setPhase('checking');
+    try {
+      const r = await askJson<{ ok: boolean; corrected: string; explain: string; tags: string[] }>(
+        'Jesteś nauczycielem włoskiego. Uczeń: Polak znający hiszpański (B1+). Oceniasz tłumaczenie zdania.',
+        `Zdanie po polsku: "${card.exPl}"\nWzorcowe tłumaczenie: "${card.exIt}"\nTłumaczenie ucznia: "${val}"\n\nUznaj za poprawne (ok=true), jeśli oddaje sens i jest gramatycznie poprawne po włosku, nawet gdy różni się od wzoru. Drobne braki akcentów to wciąż ok, ale wspomnij o nich. JSON: {"ok":true/false,"corrected":"najbliższa poprawna wersja zdania ucznia","explain":"po polsku, 1–2 zdania; pusty gdy wszystko dobrze","tags":["z listy: ${Object.keys(TAG_LABEL).join(', ')}"]}`,
+        { tier: 'quick', maxTokens: 400 },
+      );
+      const tags = (r.tags ?? []).filter((t): t is ErrorTag => t in TAG_LABEL);
+      finish({
+        ok: !!r.ok,
+        rating: r.ok ? (tags.length ? 2 : 3) : 1,
+        tags,
+        expected: r.ok ? r.corrected || card.exIt! : card.exIt!,
+        given: val,
+        note: r.ok ? (r.explain ? `${r.explain} Wzór: ${card.exIt}` : `Dobrze! Wzór: ${card.exIt}`) : `${r.explain || ''} Poprawnie: ${r.corrected || card.exIt}`.trim(),
+      });
+    } catch {
+      setPhase('self');
+    }
+  };
+
+  return (
+    <div>
+      <p className="eyebrow">Przetłumacz całe zdanie</p>
+      <h2 className="prompt small">{card.exPl}</h2>
+      {phase === 'self' ? (
+        <div className="card">
+          <p className="small muted">Twoja wersja: {val}</p>
+          <p>
+            Wzór: <b>{card.exIt}</b>
+          </p>
+          <p className="small muted">Ocena AI jest teraz niedostępna. Oceń się sam:</p>
+          <div className="sess-foot inline">
+            <button className="btn ghost" onClick={() => finish({ ok: false, rating: 1, tags: ['słownictwo'], expected: card.exIt!, given: val })}>
+              Miałem źle
+            </button>
+            <button className="btn primary" onClick={() => finish({ ok: true, rating: 2, tags: [], expected: card.exIt!, given: val })}>
+              Miałem dobrze
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="answer">
+            <textarea ref={inp} rows={2} value={val} onChange={(e) => setVal(e.target.value)} disabled={p.disabled || phase === 'checking'} lang="it" autoCapitalize="sentences" autoCorrect="off" spellCheck={false} placeholder="Zdanie po włosku" />
+            {sttSupported() && (
+              <button
+                type="button"
+                className={'mic' + (listening ? ' on' : '')}
+                onClick={() => {
+                  if (listening) return stopRef.current();
+                  setListening(true);
+                  stopRef.current = listen((t) => setVal(t), () => setListening(false));
+                }}
+                disabled={p.disabled}
+                aria-label="Mów"
+              >
+                <svg viewBox="0 0 24 24" width="22" height="22">
+                  <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
+                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
+          </div>
+          {!p.disabled && (
+            <div className="sess-foot inline">
+              <button className="btn ghost" onClick={() => finish({ ok: false, rating: 1, tags: ['słownictwo'], expected: card.exIt!, given: '' })}>
+                Nie wiem
+              </button>
+              <button className="btn primary" onClick={() => void submit()} disabled={!val.trim() || phase === 'checking'}>
+                {phase === 'checking' ? 'AI sprawdza…' : 'Sprawdź'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
