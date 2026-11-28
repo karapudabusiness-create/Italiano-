@@ -5,11 +5,8 @@ export function Welcome({ onSkip }: { onSkip: () => void }) {
   return (
     <div className="welcome">
       <div className="welcome-hero">
-        <svg viewBox="0 0 180 180" className="welcome-ring" aria-hidden="true">
-          <circle cx="90" cy="90" r="70" fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="14" />
-          <circle cx="90" cy="90" r="70" fill="none" stroke="#f5c518" strokeWidth="14" strokeLinecap="round" strokeDasharray="440" strokeDashoffset="120" transform="rotate(-90 90 90)" />
-        </svg>
-        <h1 className="welcome-title">Parliamo</h1>
+        <img className="welcome-logo" src={import.meta.env.BASE_URL + 'logo-white.png'} alt="" width={180} height={180} />
+        <h1 className="sr-only">Parliamo</h1>
         <p>Codziennie dawka włoskiego z aktywnym postępem.</p>
       </div>
       <div className="welcome-body">

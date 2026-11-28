@@ -9,8 +9,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: self.registration.scope + 'icon.svg',
-      badge: self.registration.scope + 'icon.svg',
+      icon: self.registration.scope + 'icon-192.png',
+      badge: self.registration.scope + 'favicon-32.png',
       data: { url: data.url },
       tag: 'italiano-reminder',
     }),

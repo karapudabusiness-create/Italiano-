@@ -284,8 +284,8 @@ textarea { resize: vertical; }
 
 /* ekran startowy */
 .splash { position: fixed; inset: 0; background: #1d4fa0; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
-.splash-ring { width: 104px; height: 104px; animation: spin 1.6s linear infinite; }
-.splash-name { font: 700 48px/1 var(--display); }
+.splash-logo { width: 220px; height: auto; animation: breathe 1.8s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(1.04); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 .welcome { animation: fade .35s ease; }
 @keyframes fade { from { opacity: 0; } }
@@ -295,7 +295,7 @@ textarea { resize: vertical; }
   padding: calc(env(safe-area-inset-top) + 40px) 24px 36px; border-radius: 0 0 28px 28px;
   display: flex; flex-direction: column; align-items: center; gap: 6px;
 }
-.welcome-ring { width: 96px; height: 96px; }
+.welcome-logo { width: 180px; height: auto; }
 .welcome-title { font: 700 52px/1 var(--display); margin: 8px 0 0; }
 .welcome-hero p { margin: 0; opacity: .9; max-width: 30ch; }
 .welcome-body { width: 100%; max-width: 440px; margin: 0 auto; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
