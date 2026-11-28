@@ -2,6 +2,7 @@ import { computePace } from '../engine/pace';
 import { dayKey, emptyDay, streak, totalSec, type ActivityKind } from '../engine/progress';
 import type { SessionKind } from '../engine/session';
 import { updateProgress, useApp } from '../lib/store';
+import { defaultWeeklyGoals, weeklyStats } from '../engine/stats';
 
 interface Props {
   start: (k: SessionKind) => void;
@@ -124,6 +125,8 @@ export function Today({ start, openAi }: Props) {
         })}
       </ul>
 
+      <WeekCard />
+
       <section className="card pace">
         <p className="eyebrow">Tempo dopasowane do Ciebie</p>
         <p>{pace.reason}</p>
@@ -154,5 +157,39 @@ export function Today({ start, openAi }: Props) {
         </p>
       </section>
     </div>
+  );
+}
+
+function WeekCard() {
+  const logs = useApp((s) => s.logs);
+  const settings = useApp((s) => s.progress.settings);
+  const goals = settings.weekly ?? defaultWeeklyGoals(settings.goalMin);
+  const w = weeklyStats(logs, 1)[0];
+  const rows = [
+    { t: 'Minuty', v: w.minutes, g: goals.minutes, unit: 'min' },
+    { t: 'Dni z nauką (≥ 15 min)', v: w.activeDays, g: goals.days, unit: '' },
+    { t: 'Nowe karty', v: w.newCards, g: goals.newCards, unit: '' },
+  ];
+  const done = rows.filter((r) => r.v >= r.g).length;
+  return (
+    <section className="card">
+      <div className="row between">
+        <p className="eyebrow">Ten tydzień</p>
+        <span className="small muted">{done}/3 celów</span>
+      </div>
+      {rows.map((r) => (
+        <div key={r.t} className="skill">
+          <div className="row between">
+            <span className="small">{r.t}</span>
+            <span className="small">
+              <b>{r.v}</b> / {r.g} {r.unit}
+            </span>
+          </div>
+          <div className={'bar' + (r.v >= r.g ? ' warn' : '')}>
+            <i style={{ width: `${Math.min(100, (r.v / Math.max(1, r.g)) * 100)}%` }} />
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }

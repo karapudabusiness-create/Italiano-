@@ -4,6 +4,8 @@ import { speak } from '../lib/speech';
 import { supabase, cloudEnabled } from '../lib/supabase';
 import { exportBackup, importBackup, updateProgress, useApp } from '../lib/store';
 import { useCourse } from '../lib/useCourse';
+import { defaultWeeklyGoals, estimateLevel, weeklyStats } from '../engine/stats';
+import { ROADMAP } from '../content/course';
 import { accuracy, computePace, weakTags } from '../engine/pace';
 import { dayKey, totalSec } from '../engine/progress';
 import { isKnown } from '../engine/srs';
@@ -51,6 +53,8 @@ export function Stats({ start, trainIds }: { start: (k: SessionKind) => void; tr
         </div>
       </header>
 
+      <LevelCard />
+
       <section className="kpis">
         <div>
           <b>{pace.known}</b>
@@ -84,6 +88,8 @@ export function Stats({ start, trainIds }: { start: (k: SessionKind) => void; tr
         </div>
         <p className="small muted">Ciemniejszy słupek oznacza osiągnięty dzienny cel ({progress.settings.goalMin} min).</p>
       </section>
+
+      <WeeksCard />
 
       <section className="card">
         <p className="eyebrow">Umiejętności</p>
@@ -240,6 +246,18 @@ function Settings() {
       <label className="field">
         <span>Dzienny cel (min)</span>
         <input type="number" min={10} max={180} step={5} value={s.goalMin} onChange={(e) => set({ goalMin: Math.max(10, Number(e.target.value) || 60) })} />
+      </label>
+      <label className="field">
+        <span>Cel tygodniowy (min)</span>
+        <input type="number" min={30} max={1500} step={10} value={(s.weekly ?? defaultWeeklyGoals(s.goalMin)).minutes} onChange={(e) => set({ weekly: { ...(s.weekly ?? defaultWeeklyGoals(s.goalMin)), minutes: Math.max(30, Number(e.target.value) || 360) } })} />
+      </label>
+      <label className="field">
+        <span>Dni nauki w tygodniu</span>
+        <input type="number" min={1} max={7} value={(s.weekly ?? defaultWeeklyGoals(s.goalMin)).days} onChange={(e) => set({ weekly: { ...(s.weekly ?? defaultWeeklyGoals(s.goalMin)), days: Math.min(7, Math.max(1, Number(e.target.value) || 6)) } })} />
+      </label>
+      <label className="field">
+        <span>Nowe karty w tygodniu</span>
+        <input type="number" min={10} max={500} step={5} value={(s.weekly ?? defaultWeeklyGoals(s.goalMin)).newCards} onChange={(e) => set({ weekly: { ...(s.weekly ?? defaultWeeklyGoals(s.goalMin)), newCards: Math.max(10, Number(e.target.value) || 90) } })} />
       </label>
       <label className="field">
         <span>Data wyjazdu</span>
@@ -438,6 +456,68 @@ function Reminders() {
         </>
       )}
       {msg && <p className="small">{msg}</p>}
+    </section>
+  );
+}
+
+function LevelCard() {
+  const course = useCourse();
+  const P = useApp((s) => s.progress.cards);
+  const tests = useApp((s) => s.progress.tests);
+  const generated = new Set(course.units.map((u) => u.id));
+  const est = estimateLevel(course.units, ROADMAP.filter((t) => !generated.has(t.id)), course.cards, P);
+  const last = tests[tests.length - 1];
+  return (
+    <section className="card level">
+      <p className="eyebrow">Szacowany poziom</p>
+      <div className="row between">
+        <p className="lvl-big">{est.current === 'start' ? 'Start' : est.current}</p>
+        <p className="small muted">
+          do {est.next}: <b>{Math.round(est.progress * 100)}%</b>
+        </p>
+      </div>
+      <div className="bar thick">
+        <i style={{ width: `${est.progress * 100}%` }} />
+      </div>
+      <div className="lvl-row">
+        {est.perLevel.filter((l) => l.total > 0).map((l) => (
+          <div key={l.level}>
+            <span className="small">{l.level}</span>
+            <div className="bar">
+              <i style={{ width: `${Math.min(100, l.share * 100)}%` }} />
+            </div>
+            <span className="small muted">{l.known}/{l.total}</span>
+          </div>
+        ))}
+      </div>
+      <p className="small muted">
+        Poziom liczę jako osiągnięty, gdy opanujesz 70% jego materiału, wliczając tematy z planu, których jeszcze nie wygenerowano.
+        {last ? ` Ostatni test tygodniowy: ${Math.round(last.score * 100)}%.` : ''}
+      </p>
+    </section>
+  );
+}
+
+function WeeksCard() {
+  const logs = useApp((s) => s.logs);
+  const settings = useApp((s) => s.progress.settings);
+  const goal = (settings.weekly ?? defaultWeeklyGoals(settings.goalMin)).minutes;
+  const weeks = weeklyStats(logs, 8);
+  const max = Math.max(goal, ...weeks.map((w) => w.minutes));
+  return (
+    <section className="card">
+      <p className="eyebrow">Tygodnie · minuty i nowe karty</p>
+      <div className="cols weeks">
+        {weeks.map((w) => (
+          <div key={w.start} className="col" title={`${w.minutes} min, ${w.newCards} nowych kart`}>
+            <span className="col-v">{w.minutes || ''}</span>
+            <i style={{ height: `${(w.minutes / max) * 100}%` }} className={w.minutes >= goal ? 'hit' : ''} />
+            <span className="col-l">{w.label}</span>
+            <span className="col-l muted">{w.newCards ? `+${w.newCards}` : ''}</span>
+          </div>
+        ))}
+      </div>
+      <p className="small muted">Ciemny słupek oznacza osiągnięty cel tygodniowy ({goal} min). Pod datą: liczba nowych kart.</p>
     </section>
   );
 }

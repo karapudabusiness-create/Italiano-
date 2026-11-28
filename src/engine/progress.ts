@@ -24,6 +24,8 @@ export interface Settings {
   voice: 'cloud' | 'device';
   pushMorning: number;
   pushEvening: number;
+  /** cele tygodniowe; brak = domyślne wyliczone z celu dziennego */
+  weekly?: { minutes: number; days: number; newCards: number };
 }
 
 export interface TestResult {

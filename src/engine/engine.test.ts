@@ -133,3 +133,28 @@ describe('round 2', () => {
     expect(Object.keys(p.cards).length).toBe([...cards.values()].filter((c) => c.unit === 'u01').length);
   });
 });
+
+import { estimateLevel, weeklyStats, weekStart } from './stats';
+import { ROADMAP } from '../content/course';
+import { dayKey as dk, emptyDay } from './progress';
+
+describe('stats', () => {
+  it('estimates level from mastered material', () => {
+    const empty = estimateLevel(UNITS, ROADMAP, cards, {});
+    expect(empty.current).toBe('start');
+    expect(empty.next).toBe('A1');
+    const P: Record<string, import('./srs').CardState> = {};
+    for (const c of cards.values()) if (UNITS.find((u) => u.id === c.unit)?.level === 'A1') P[c.id] = { s: 10, d: 4, due: 0, last: 0, stage: 4, reps: 5, lapses: 0, seen: 0 };
+    const est = estimateLevel(UNITS, ROADMAP, cards, P);
+    expect(est.perLevel[0].share).toBeGreaterThan(0.5);
+  });
+  it('aggregates weekly stats from Monday', () => {
+    const mon = weekStart(new Date('2026-11-26T10:00:00'));
+    expect(mon.getDay()).toBe(1);
+    const logs = { [dk(new Date('2026-11-24T10:00:00'))]: { ...emptyDay(dk(new Date('2026-11-24T10:00:00'))), sec: { rev: 1200, new: 0, ai: 0, quick: 0 }, newCards: 5 } };
+    const w = weeklyStats(logs, 2, new Date('2026-11-28T10:00:00'));
+    expect(w[1].minutes).toBe(20);
+    expect(w[1].activeDays).toBe(1);
+    expect(w[1].newCards).toBe(5);
+  });
+});
