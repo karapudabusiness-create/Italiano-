@@ -88,7 +88,7 @@ export function Course({ startUnit }: Props) {
       </ol>
 
       <h2 className="h3">Dalej w planie</h2>
-      {!aiAvailable() && <p className="muted small">Kolejne lekcje generuje AI. Zaloguj się w zakładce Postępy, żeby z tego korzystać.</p>}
+      {!aiAvailable() && <p className="muted small">Kolejne lekcje generuje AI. Zaloguj się w zakładce Ustawienia, żeby z tego korzystać.</p>}
       {err && <p className="error">{err}</p>}
       <ol className="units">
         {pending.map((t, i) => (

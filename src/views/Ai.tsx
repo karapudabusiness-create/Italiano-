@@ -47,7 +47,7 @@ export function Ai({ startDrill }: Props) {
         )}
       </header>
       {!available && (
-        <p className="card">{session ? 'AI jest chwilowo niedostępne.' : 'Zaloguj się w zakładce Postępy. AI działa przez Twoje konto, a klucz API jest bezpiecznie na serwerze.'}</p>
+        <p className="card">{session ? 'AI jest chwilowo niedostępne.' : 'Zaloguj się w zakładce Ustawienia. AI działa przez Twoje konto, a klucz API jest bezpiecznie na serwerze.'}</p>
       )}
       {!tool && (
         <div className="tools">

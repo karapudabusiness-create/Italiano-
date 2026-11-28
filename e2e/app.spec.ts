@@ -69,7 +69,7 @@ test('test na start kończy się wynikiem', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('zakładki Kurs, AI i Postępy renderują się', async ({ page }) => {
+test('zakładki Kurs, AI, Postępy i Ustawienia renderują się', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('./');
   await page.getByRole('button', { name: 'Kurs' }).click();
@@ -80,5 +80,9 @@ test('zakładki Kurs, AI i Postępy renderują się', async ({ page }) => {
   await page.getByRole('button', { name: 'Postępy' }).click();
   await expect(page.getByText('Szacowany poziom')).toBeVisible();
   await expect(page.getByText('Zeszyt błędów · 30 dni')).toBeVisible();
+  await page.getByRole('button', { name: 'Ustawienia' }).click();
+  await expect(page.getByRole('heading', { name: 'Impostazioni' })).toBeVisible();
+  await expect(page.getByText('Przypomnienia', { exact: true })).toBeVisible();
+  await expect(page.getByText('Konto i chmura')).toBeVisible();
   expect(errors).toEqual([]);
 });

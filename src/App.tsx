@@ -6,17 +6,28 @@ import type { SessionKind, Task } from './engine/session';
 const Course = lazy(() => import('./views/Course').then((m) => ({ default: m.Course })));
 const Ai = lazy(() => import('./views/Ai').then((m) => ({ default: m.Ai })));
 const Stats = lazy(() => import('./views/Stats').then((m) => ({ default: m.Stats })));
+const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })));
 const SessionView = lazy(() => import('./views/Session').then((m) => ({ default: m.SessionView })));
 
 const Loading = () => <p className="muted loading">Ładuję…</p>;
 
-type Tab = 'oggi' | 'corso' | 'ai' | 'progressi';
+type Tab = 'oggi' | 'corso' | 'ai' | 'progressi' | 'ustawienia';
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'oggi', label: 'Dziś', icon: <path d="M12 3a9 9 0 1 0 9 9M12 7v5l3 2" /> },
   { id: 'corso', label: 'Kurs', icon: <path d="M4 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-5a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h5z" /> },
   { id: 'ai', label: 'AI', icon: <path d="M4 5h16v11H9l-5 4zM8 10h8M8 13h5" /> },
   { id: 'progressi', label: 'Postępy', icon: <path d="M5 20V11M12 20V5M19 20v-6" /> },
+  {
+    id: 'ustawienia',
+    label: 'Ustawienia',
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+      </>
+    ),
+  },
 ];
 
 interface Active {
@@ -46,6 +57,7 @@ export default function App() {
         {tab === 'corso' && <Course startUnit={(u) => start('new', u)} />}
         {tab === 'ai' && <Ai startDrill={(t) => start('weak', undefined, t)} />}
         {tab === 'progressi' && <Stats start={(k) => start(k)} trainIds={(ids) => start('weak', undefined, undefined, ids)} />}
+        {tab === 'ustawienia' && <SettingsView />}
         </Suspense>
       </main>
       <nav className="tabs" aria-label="Nawigacja">
