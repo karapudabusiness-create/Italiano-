@@ -66,6 +66,13 @@ input:focus, textarea:focus { border-color: var(--blue); }
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
 }
 .gear.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+/* przycisk „Wróć” na wysokości zębatki, po jej lewej stronie; nagłówek schodzi niżej, żeby tytuł nie wchodził pod przyciski */
+.top.with-back { padding-top: 40px; }
+.backbtn {
+  position: fixed; z-index: 11; top: calc(env(safe-area-inset-top) + 10px); right: calc(max(12px, calc((100vw - 620px) / 2 + 12px)) + 52px);
+  height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
+}
 .h1 { font: 700 44px/1 var(--display); margin: 2px 0 0; letter-spacing: -0.5px; }
 .h2 { font: 700 30px/1.1 var(--display); margin: 4px 0 8px; text-wrap: balance; }
 .h3 { font: 700 20px/1.2 var(--sans); margin: 10px 0 0; }

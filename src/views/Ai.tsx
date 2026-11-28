@@ -36,17 +36,18 @@ export function Ai({ startDrill }: Props) {
 
   return (
     <div className="view">
-      <header className="top">
+      <header className={'top' + (tool ? ' with-back' : '')}>
         <div>
           <p className="eyebrow">Ćwiczenia z AI</p>
           <h1 className="h1">Conversazione</h1>
         </div>
-        {tool && (
-          <button className="btn small ghost" onClick={() => setTool(null)}>
-            ← Wróć
-          </button>
-        )}
       </header>
+      {tool && (
+        // obok zębatki w prawym górnym rogu, żeby nie nachodził na tytuł
+        <button className="backbtn" onClick={() => setTool(null)} aria-label="Wróć do listy ćwiczeń AI">
+          ← Wróć
+        </button>
+      )}
       {!available && (
         <p className="card">{session ? 'AI jest chwilowo niedostępne.' : 'Zaloguj się w zakładce Ustawienia. AI działa przez Twoje konto, a klucz API jest bezpiecznie na serwerze.'}</p>
       )}
