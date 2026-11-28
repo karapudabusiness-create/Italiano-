@@ -44,19 +44,22 @@ jobs:
             cat /tmp/out.json; echo
             if [ "$code" -ge 300 ]; then echo "::error::Migracja $f nie powiodła się ($code)"; exit 1; fi
           done
-      - uses: supabase/setup-cli@v1
+      - uses: actions/setup-node@v4
         if: steps.tok.outputs.skip != 'true'
         with:
-          version: latest
+          node-version: 22
       - name: Deploy edge functions
         if: steps.tok.outputs.skip != 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          supabase functions deploy ai --remote="$SUPABASE_PROJECT_REF" --use-api --yes
-          supabase functions deploy tts --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+          # CLI z npm (bez zapytań do API GitHuba, które bywa limitowane)
+          npm i -g supabase@latest
+          deploy() { for i in 1 2 3; do supabase functions deploy "$@" --remote="$SUPABASE_PROJECT_REF" --use-api --yes && return 0; sleep 10; done; return 1; }
+          deploy ai
+          deploy tts
           # push wywołuje harmonogram bazy (bez JWT) — funkcja sama sprawdza sekret
-          supabase functions deploy push --remote="$SUPABASE_PROJECT_REF" --use-api --yes --no-verify-jwt
+          deploy push --no-verify-jwt
       - name: Smoke test (tabele, funkcja ai, logowanie)
         if: steps.tok.outputs.skip != 'true'
         run: |
