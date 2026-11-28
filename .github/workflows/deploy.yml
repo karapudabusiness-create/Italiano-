@@ -53,6 +53,20 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy ai --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+      - name: Smoke test (tabele, funkcja ai, logowanie)
+        if: steps.tok.outputs.skip != 'true'
+        run: |
+          set -a; . ./.env.production; set +a
+          U="$VITE_SUPABASE_URL"; K="$VITE_SUPABASE_ANON_KEY"
+          for t in progress day_logs ai_usage; do
+            code=$(curl -s -o /tmp/t.json -w "%{http_code}" "$U/rest/v1/$t?select=*&limit=1" -H "apikey: $K")
+            echo "tabela $t: HTTP $code $(cat /tmp/t.json)"
+            [ "$code" = 200 ] || { echo "::error::Tabela $t niedostępna"; exit 1; }
+          done
+          code=$(curl -s -o /tmp/f.json -w "%{http_code}" -X POST "$U/functions/v1/ai" -H "apikey: $K" -H "Content-Type: application/json" -d '{"messages":[{"role":"user","content":"ciao"}]}')
+          echo "funkcja ai bez logowania: HTTP $code $(cat /tmp/f.json)"
+          [ "$code" = 401 ] || { echo "::error::Funkcja ai powinna odrzucić niezalogowanego (401), dostała $code"; exit 1; }
+          echo "ustawienia logowania:"; curl -s "$U/auth/v1/settings" -H "apikey: $K" | jq '{email: .external.email, autoconfirm: .mailer_autoconfirm, signup_disabled: .disable_signup}'
 
   # 2) Aplikacja na GitHub Pages
   build:
