@@ -7,8 +7,9 @@ import { TAG_LABEL, type ErrorTag } from '../engine/check';
 import { weakTags } from '../engine/pace';
 import { addConversationWords, drillToTasks, weakDrill } from './aiTasks';
 import type { Task } from '../engine/session';
+import { Live } from './Live';
 
-type Tool = 'chat' | 'write' | 'listen' | 'drill';
+type Tool = 'live' | 'chat' | 'write' | 'listen' | 'drill';
 
 const SCENES = [
   { id: 'bar', t: 'Al bar', d: 'Zamawiasz śniadanie u baristy', role: 'barista in un bar di Roma, simpatico e veloce' },
@@ -51,6 +52,10 @@ export function Ai({ startDrill }: Props) {
       )}
       {!tool && (
         <div className="tools">
+          <button className="tool featured" onClick={() => setTool('live')} disabled={!available}>
+            <b>Rozmowa na żywo</b>
+            <span>Mówisz, AI odpowiada głosem od razu. Sytuacje wymyśla AI albo Ty, a w trakcie coś może pójść nie tak.</span>
+          </button>
           <button className="tool" onClick={() => setTool('chat')} disabled={!available}>
             <b>Scenki i rozmowa</b>
             <span>Rozmawiasz z „kelnerem”, „kasjerem” albo nowym znajomym. Każda Twoja wypowiedź dostaje poprawkę.</span>
@@ -69,6 +74,7 @@ export function Ai({ startDrill }: Props) {
           </button>
         </div>
       )}
+      {tool === 'live' && <Live onExit={() => setTool(null)} />}
       {tool === 'chat' && <Chat />}
       {tool === 'write' && <Writing />}
       {tool === 'listen' && <Listening />}
@@ -103,7 +109,10 @@ function Chat() {
   const stopMic = useRef<() => void>(() => {});
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), [turns, busy]);
+  // klamry: nowsze przeglądarki zwracają z scrollIntoView obietnicę, a efekt może zwracać tylko funkcję
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [turns, busy]);
 
   const system = (s: (typeof SCENES)[number]) =>
     learnerContext(course.cards, course.unitTitles) +

@@ -20,6 +20,8 @@ interface Body {
   messages: { role: 'user' | 'assistant'; content: string }[];
   tier?: 'quick' | 'default';
   maxTokens?: number;
+  /** strumień: zwraca sam tekst kawałek po kawałku (rozmowa na żywo) */
+  stream?: boolean;
 }
 
 const json = (status: number, body: unknown) =>
@@ -63,8 +65,48 @@ Deno.serve(async (req) => {
       max_tokens: Math.min(body.maxTokens ?? 1200, 8000),
       system: body.system,
       messages: body.messages.slice(-30).map((m) => ({ role: m.role, content: String(m.content).slice(0, 8000) })),
+      stream: !!body.stream,
     }),
   });
+
+  if (body.stream) {
+    if (!res.ok || !res.body) {
+      const err = await res.json().catch(() => ({}));
+      return json(res.status || 502, { error: err?.error?.message ?? 'Błąd API Claude.' });
+    }
+    // zamieniamy zdarzenia SSE z API na czysty tekst — klient czyta go strumieniowo
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    const enc = new TextEncoder();
+    const out = new ReadableStream({
+      async start(controller) {
+        let buf = '';
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            let i;
+            while ((i = buf.indexOf('\n')) >= 0) {
+              const line = buf.slice(0, i).trim();
+              buf = buf.slice(i + 1);
+              if (!line.startsWith('data:')) continue;
+              try {
+                const ev = JSON.parse(line.slice(5));
+                if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') controller.enqueue(enc.encode(ev.delta.text));
+              } catch {
+                /* niepełna linia — pomijamy */
+              }
+            }
+          }
+        } finally {
+          controller.close();
+        }
+      },
+    });
+    return new Response(out, { headers: { ...CORS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' } });
+  }
+
   const data = await res.json();
   if (!res.ok) return json(res.status, { error: data?.error?.message ?? 'Błąd API Claude.' });
   const text = (data.content ?? [])

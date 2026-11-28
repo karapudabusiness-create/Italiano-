@@ -96,6 +96,10 @@ export async function speak(text: string, rate = 0.95, opts: { provider?: Provid
   return speakDevice(text, rate);
 }
 
+export function markElevenDown() {
+  elevenDown = true;
+}
+
 export function elevenUnavailable() {
   return elevenDown;
 }
@@ -104,15 +108,23 @@ export function isCloudVoiceAvailable() {
   return !!supabase && !!getState().session && !cloudDown;
 }
 
-function speakDevice(text: string, rate = 0.95): Promise<void> {
+export function speakDevice(text: string, rate = 0.95): Promise<void> {
   return new Promise((resolve) => {
     if (!ttsSupported()) return resolve();
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'it-IT';
     if (itVoice) u.voice = itVoice;
     u.rate = rate;
-    u.onend = () => resolve();
-    u.onerror = () => resolve();
+    u.onend = finish;
+    u.onerror = finish;
+    // zabezpieczenie: niektóre przeglądarki nie zgłaszają końca mowy — nie blokujemy kolejki
+    setTimeout(finish, 1500 + text.length * 110 / rate);
     speechSynthesis.speak(u);
   });
 }

@@ -753,7 +753,9 @@ function SentenceEx(p: ExProps) {
   const [listening, setListening] = useState(false);
   const stopRef = useRef<() => void>(() => {});
   const inp = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => inp.current?.focus(), []);
+  useEffect(() => {
+    inp.current?.focus();
+  }, []);
 
   const finish = (a: Answer) => {
     p.onAnswer(a);

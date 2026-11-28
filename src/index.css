@@ -305,3 +305,28 @@ textarea { resize: vertical; }
 .voice-row select { flex: 1; }
 .voice-row .btn { flex: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* rozmowa na żywo */
+.tool.featured { border: 2px solid var(--blue); background: var(--blue-soft); }
+.live .sess-top { gap: 8px; }
+.live-title { flex: 1; margin: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.goal { background: var(--warn-soft); padding: 8px 12px; border-radius: 10px; color: var(--ink); }
+.bubble.blur { filter: blur(6px); user-select: none; }
+.bubble.interim { opacity: .6; font-style: italic; }
+.live-controls {
+  max-width: 620px; width: 100%; margin: 0 auto; padding: 10px 20px calc(12px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; gap: 8px; border-top: 1px solid var(--line); background: var(--bg);
+}
+.live-controls .answer { width: 100%; margin-top: 0; }
+.live-status { margin: 0; font-size: 14px; color: var(--muted); min-height: 20px; }
+.live-opts { width: 100%; align-items: center; }
+.live-opts label { display: flex; align-items: center; gap: 6px; }
+.live-opts input { width: 20px; height: 20px; }
+.live-mic {
+  width: 84px; height: 84px; border-radius: 50%; border: 0; cursor: pointer; color: #fff; background: var(--blue);
+  display: inline-flex; align-items: center; justify-content: center; transition: transform .1s, background .2s;
+}
+.live-mic:active { transform: scale(.96); }
+.live-mic.listening { background: var(--bad); animation: pulse 1.2s infinite; }
+.live-mic.thinking { background: var(--muted); }
+.live-mic.speaking { background: #c99a00; box-shadow: 0 0 0 6px rgb(245 197 24 / .35); }

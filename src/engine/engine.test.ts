@@ -158,3 +158,16 @@ describe('stats', () => {
     expect(w[1].newCards).toBe(5);
   });
 });
+
+import { SentenceSplitter } from './text';
+
+describe('sentence splitter', () => {
+  it('emits complete sentences as the stream arrives', () => {
+    const sp = new SentenceSplitter();
+    expect(sp.push('Buongiorno! Cosa ')).toEqual([]); // „Buongiorno!” za krótkie — czeka
+    expect(sp.push('prende stamattina? Abbiamo ')).toEqual(['Buongiorno! Cosa prende stamattina?']);
+    expect(sp.push('cornetti freschi. ')).toEqual(['Abbiamo cornetti freschi.']);
+    expect(sp.push('Va bene')).toEqual([]);
+    expect(sp.flush()).toEqual(['Va bene']);
+  });
+});

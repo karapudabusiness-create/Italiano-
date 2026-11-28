@@ -11,3 +11,5 @@ export const supabase: SupabaseClient | null =
       }) : null;
 
 export const cloudEnabled = !!supabase;
+export const SUPABASE_URL = url ?? '';
+export const SUPABASE_ANON = anon ?? '';

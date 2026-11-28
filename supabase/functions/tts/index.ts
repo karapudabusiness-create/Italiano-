@@ -27,6 +27,8 @@ interface Body {
   action?: 'voices' | 'usage' | 'health';
   /** content = słówka, zdania, dialogi; chat = rozmowy z AI (mogą zużyć cały limit) */
   kind?: 'content' | 'chat';
+  /** zwróć dźwięk od razu, bez zapisu w Storage (rozmowa na żywo — każde zdanie jest jednorazowe) */
+  direct?: boolean;
 }
 
 /** Ile limitu może zużyć treść kursu — reszta zostaje na rozmowy z AI */
@@ -119,8 +121,10 @@ Deno.serve(async (req) => {
   const path = provider === 'eleven' ? `eleven/${voice}/${hash}.mp3` : `${GOOGLE_VOICE}/${hash}.mp3`;
   const publicUrl = admin.storage.from('tts').getPublicUrl(path).data.publicUrl;
 
-  const head = await fetch(publicUrl, { method: 'HEAD' });
-  if (head.ok) return json(200, { url: publicUrl, cached: true });
+  if (!body.direct) {
+    const head = await fetch(publicUrl, { method: 'HEAD' });
+    if (head.ok) return json(200, { url: publicUrl, cached: true });
+  }
 
   let audio: Uint8Array;
   if (provider === 'eleven') {
@@ -154,6 +158,8 @@ Deno.serve(async (req) => {
     if (!res.ok || !data.audioContent) return json(502, { error: data?.error?.message ?? 'Błąd syntezy mowy.' });
     audio = decodeBase64(data.audioContent);
   }
+
+  if (body.direct) return new Response(new Blob([audio as BlobPart]), { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' } });
 
   const { error } = await admin.storage.from('tts').upload(path, audio, { contentType: 'audio/mpeg', upsert: true, cacheControl: '31536000' });
   if (error) return json(500, { error: error.message });
