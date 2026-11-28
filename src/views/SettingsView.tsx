@@ -5,10 +5,12 @@ import { currentSubscription, disablePush, enablePush, isIosBrowserTab, pushSupp
 import { speak } from '../lib/speech';
 import { ElevenVoices } from '../components/ElevenVoices';
 import { LoginForm } from '../components/LoginForm';
+import { useIsAdmin } from '../lib/admin';
 import { defaultWeeklyGoals } from '../engine/stats';
 
 /** Zakładka Ustawienia: konto, przypomnienia, cele i głos, kopia zapasowa */
-export function SettingsView() {
+export function SettingsView({ openAdmin }: { openAdmin: () => void }) {
+  const isAdmin = useIsAdmin();
   return (
     <div className="view">
       <header className="top">
@@ -18,6 +20,15 @@ export function SettingsView() {
         </div>
       </header>
       <Account />
+      {isAdmin && (
+        <section className="card accent">
+          <p className="eyebrow">Administrator</p>
+          <p className="small">Statystyki aplikacji i postępy użytkowników. Ta karta jest widoczna tylko dla Ciebie.</p>
+          <button className="btn primary" onClick={openAdmin}>
+            Otwórz panel administratora
+          </button>
+        </section>
+      )}
       <Reminders />
       <Settings />
       <ElevenVoices />

@@ -14,11 +14,13 @@ const Course = lazy(() => import('./views/Course').then((m) => ({ default: m.Cou
 const Ai = lazy(() => import('./views/Ai').then((m) => ({ default: m.Ai })));
 const Stats = lazy(() => import('./views/Stats').then((m) => ({ default: m.Stats })));
 const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })));
+// panel administratora ładowany tylko po wejściu w niego (dane i tak wydaje serwer wyłącznie administratorowi)
+const Admin = lazy(() => import('./views/Admin').then((m) => ({ default: m.Admin })));
 const SessionView = lazy(() => import('./views/Session').then((m) => ({ default: m.SessionView })));
 
 const Loading = () => <p className="muted loading">Ładuję…</p>;
 
-type Tab = 'oggi' | 'corso' | 'ai' | 'progressi' | 'ustawienia';
+type Tab = 'oggi' | 'corso' | 'ai' | 'progressi' | 'ustawienia' | 'admin';
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'oggi', label: 'Dziś', icon: <path d="M12 3a9 9 0 1 0 9 9M12 7v5l3 2" /> },
@@ -40,7 +42,7 @@ export default function App() {
   const [active, setActive] = useState<Active | null>(null);
   const [prevTab, setPrevTab] = useState<Tab>('oggi');
   const openSettings = () => {
-    if (tab === 'ustawienia') return setTab(prevTab);
+    if (tab === 'ustawienia' || tab === 'admin') return setTab(prevTab);
     setPrevTab(tab);
     setTab('ustawienia');
   };
@@ -93,12 +95,13 @@ export default function App() {
         {tab === 'corso' && <Course startUnit={(u) => start('new', u)} />}
         {tab === 'ai' && <Ai startDrill={(t) => start('weak', undefined, t)} />}
         {tab === 'progressi' && <Stats start={(k) => start(k)} trainIds={(ids) => start('weak', undefined, undefined, ids)} />}
-        {tab === 'ustawienia' && <SettingsView />}
+        {tab === 'ustawienia' && <SettingsView openAdmin={() => setTab('admin')} />}
+        {tab === 'admin' && <Admin onClose={() => setTab('ustawienia')} />}
         </Suspense>
       </main>
       {!active && (
-        <button className={'gear' + (tab === 'ustawienia' ? ' on' : '')} onClick={openSettings} aria-label={tab === 'ustawienia' ? 'Zamknij ustawienia' : 'Ustawienia'}>
-          {tab === 'ustawienia' ? (
+        <button className={'gear' + (tab === 'ustawienia' || tab === 'admin' ? ' on' : '')} onClick={openSettings} aria-label={tab === 'ustawienia' || tab === 'admin' ? 'Zamknij ustawienia' : 'Ustawienia'}>
+          {tab === 'ustawienia' || tab === 'admin' ? (
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>

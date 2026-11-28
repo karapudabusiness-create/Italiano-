@@ -366,3 +366,20 @@ textarea { resize: vertical; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
 .seg button { border: 0; background: none; border-radius: 9px; min-height: 40px; font-weight: 600; color: var(--muted); cursor: pointer; }
 .seg button.on { background: var(--surface); color: var(--blue); box-shadow: 0 1px 4px rgb(0 0 0 / 0.1); }
+
+/* panel administratora */
+.admin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.admin-kpis b { font-size: 24px; }
+.admin-chart { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; height: 150px; align-items: end; }
+.ac-col { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; }
+.ac-bars { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; }
+.ac-bars i { display: block; width: 45%; min-height: 2px; border-radius: 3px 3px 0 0; }
+.ac-a { background: var(--blue); }
+.ac-m { background: var(--lemon); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; margin: 0 4px 0 8px; }
+.dot.a { background: var(--blue); } .dot.m { background: var(--lemon); }
+.small-seg button { font-size: 13px; min-height: 36px; }
+.admin-users { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.admin-users li { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.au-email { overflow-wrap: anywhere; }
+.au-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; font-size: 14px; }
