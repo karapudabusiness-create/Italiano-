@@ -28,6 +28,12 @@ LAYOUT: jedna kolumna pod telefon, dolna nawigacja, sesje pełnoekranowe
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; }
+/* iPhone pomniejsza całą stronę, gdy cokolwiek wystaje poza ekran — pilnujemy, żeby nic nie wystawało */
+html { overflow-x: hidden; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+input, select, textarea, img, svg { max-width: 100%; }
+select { text-overflow: ellipsis; }
+.card, .view, .app main { max-width: 100%; }
+.card { overflow-wrap: anywhere; }
 body {
   background: var(--bg);
   color: var(--ink);
