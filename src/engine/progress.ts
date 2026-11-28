@@ -21,6 +21,9 @@ export interface Settings {
   targetKnown: number; // ile kart opanowanych na dzień wyjazdu
   ttsRate: number;
   showEsHint: boolean;
+  voice: 'cloud' | 'device';
+  pushMorning: number;
+  pushEvening: number;
 }
 
 export interface TestResult {
@@ -60,6 +63,9 @@ export const DEFAULT_SETTINGS: Settings = {
   targetKnown: 900,
   ttsRate: 0.95,
   showEsHint: true,
+  voice: 'cloud',
+  pushMorning: 8,
+  pushEvening: 20,
 };
 
 export function emptyProgress(now = Date.now()): Progress {

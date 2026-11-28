@@ -48,11 +48,15 @@ jobs:
         if: steps.tok.outputs.skip != 'true'
         with:
           version: latest
-      - name: Deploy edge function "ai"
+      - name: Deploy edge functions
         if: steps.tok.outputs.skip != 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: supabase functions deploy ai --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+        run: |
+          supabase functions deploy ai --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+          supabase functions deploy tts --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+          # push wywołuje harmonogram bazy (bez JWT) — funkcja sama sprawdza sekret
+          supabase functions deploy push --remote="$SUPABASE_PROJECT_REF" --use-api --yes --no-verify-jwt
       - name: Smoke test (tabele, funkcja ai, logowanie)
         if: steps.tok.outputs.skip != 'true'
         run: |
@@ -66,6 +70,13 @@ jobs:
           code=$(curl -s -o /tmp/f.json -w "%{http_code}" -X POST "$U/functions/v1/ai" -H "apikey: $K" -H "Content-Type: application/json" -d '{"messages":[{"role":"user","content":"ciao"}]}')
           echo "funkcja ai bez logowania: HTTP $code $(cat /tmp/f.json)"
           [ "$code" = 401 ] || { echo "::error::Funkcja ai powinna odrzucić niezalogowanego (401), dostała $code"; exit 1; }
+          code=$(curl -s -o /tmp/p.json -w "%{http_code}" -X POST "$U/functions/v1/push" -H "apikey: $K" -H "Content-Type: application/json" -d '{"action":"key"}')
+          echo "funkcja push (klucz VAPID): HTTP $code"
+          [ "$code" = 200 ] || { cat /tmp/p.json; echo "::error::Funkcja push nie działa"; exit 1; }
+          code=$(curl -s -o /tmp/c.json -w "%{http_code}" -X POST "$U/functions/v1/push" -H "apikey: $K" -H "Content-Type: application/json" -d '{"action":"tick"}')
+          echo "push tick bez sekretu (oczekiwane 401): HTTP $code"
+          code=$(curl -s -o /tmp/s.json -w "%{http_code}" -X POST "$U/functions/v1/tts" -H "apikey: $K" -H "Content-Type: application/json" -d '{"text":"ciao"}')
+          echo "funkcja tts bez logowania: HTTP $code $(cat /tmp/s.json)"
           echo "ustawienia logowania:"; curl -s "$U/auth/v1/settings" -H "apikey: $K" | jq '{email: .external.email, autoconfirm: .mailer_autoconfirm, signup_disabled: .disable_signup}'
 
   # 2) Aplikacja na GitHub Pages

@@ -152,3 +152,20 @@ export function gramTag(answer: string): ErrorTag {
   if (PREPS.test(a)) return 'przyimki';
   return 'odmiana';
 }
+
+/** Porównanie słowo po słowie (do oceny wymowy i zdań): które słowa wzorca padły w odpowiedzi */
+export function wordMatch(given: string, expected: string) {
+  const g = stripAccents(norm(given)).split(' ').filter(Boolean);
+  const pool = [...g];
+  const words = norm(expected)
+    .split(' ')
+    .filter(Boolean)
+    .map((w) => {
+      const ws = stripAccents(w);
+      const i = pool.findIndex((x) => x === ws || (ws.length >= 5 && lev(x, ws) <= 1));
+      if (i >= 0) pool.splice(i, 1);
+      return { w, ok: i >= 0 };
+    });
+  const score = words.length ? words.filter((x) => x.ok).length / words.length : 0;
+  return { words, score };
+}

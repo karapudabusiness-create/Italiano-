@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card } from '../engine/catalog';
 import { splitArticle, synonymsFor } from '../engine/catalog';
-import { check, gramTag, norm, stripAccents, lev, TAG_LABEL, type CheckResult, type ErrorTag } from '../engine/check';
+import { check, gramTag, norm, stripAccents, lev, wordMatch, TAG_LABEL, type CheckResult, type ErrorTag } from '../engine/check';
 import { newCardState, review, type Rating } from '../engine/srs';
 import { applyPlacement, buildPlacement, buildSession, clozeTarget, followUp, shuffle, type Mode, type SessionKind, type Task } from '../engine/session';
 import { UNITS } from '../content/course';
@@ -35,6 +35,8 @@ const TITLE: Record<SessionKind, string> = {
 
 export interface Answer extends CheckResult {
   given: string;
+  /** porównanie słowo po słowie (wymowa, zdania) */
+  words?: { w: string; ok: boolean }[];
 }
 
 export function SessionView({ kind, unitId, presetTasks, weakIds, onClose }: Props) {
@@ -477,9 +479,16 @@ function Typed(
       if (hit) r = { ok: true, rating: 3, tags: [], expected: p.expected, note: `Też poprawnie („${hit}”), ale ta karta uczy słowa: ${p.expected}` };
     }
     if (!r.ok && p.forceTag) r = { ...r, tags: [p.forceTag] };
+    let words: Answer['words'];
+    if (p.mic && val.trim()) {
+      // wymowa: rozpoznawanie mowy bywa niedokładne, więc oceniamy odsetek rozpoznanych słów
+      const wm = wordMatch(val, p.expected.split(' / ')[0]);
+      words = wm.words;
+      if (!r.ok && wm.score >= 0.8) r = { ok: true, rating: 2, tags: [], expected: p.expected, note: `Wymowa w ${Math.round(wm.score * 100)}% zrozumiała. Popraw podkreślone słowa.` };
+    }
     const slow = Date.now() - t0.current > 15000;
     const rating = (r.ok && r.rating === 3 && slow ? 2 : r.rating) as Rating;
-    p.onAnswer({ ...r, rating: r.ok && !slow && r.rating === 3 && (Date.now() - t0.current) < 4000 ? 4 : rating, given: val });
+    p.onAnswer({ ...r, rating: r.ok && !slow && r.rating === 3 && (Date.now() - t0.current) < 4000 ? 4 : rating, given: val, words });
     if (p.audioAfter) void speak(p.audioAfter, p.rate);
   };
   const insert = (ch: string) => {
@@ -630,6 +639,15 @@ function Feedback({ a, card, rate, unitTitles, cards }: { a: Answer; card: Card;
           )}
         </p>
       )}
+      {a.words && a.words.some((w) => !w.ok) && (
+        <p className="words">
+          {a.words.map((w, i) => (
+            <span key={i} className={w.ok ? 'w-ok' : 'w-bad'}>
+              {w.w}
+            </span>
+          ))}
+        </p>
+      )}
       {!a.ok && a.tags.length > 0 && <p className="small">Typ błędu: {a.tags.map((t) => TAG_LABEL[t]).join(', ')}</p>}
       {card.kind === 'v' && card.exIt && !a.ok && (
         <p className="small">
@@ -759,6 +777,7 @@ function SentenceEx(p: ExProps) {
       );
       const tags = (r.tags ?? []).filter((t): t is ErrorTag => t in TAG_LABEL);
       finish({
+        words: r.ok ? undefined : wordMatch(val, card.exIt!).words,
         ok: !!r.ok,
         rating: r.ok ? (tags.length ? 2 : 3) : 1,
         tags,

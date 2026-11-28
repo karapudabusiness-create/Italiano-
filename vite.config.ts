@@ -9,7 +9,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.svg', 'push-sw.js'],
       manifest: {
         name: 'Italiano — nauka włoskiego',
         short_name: 'Italiano',
@@ -27,7 +27,14 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         navigateFallback: 'index.html',
+        importScripts: ['push-sw.js'],
         runtimeCaching: [
+          {
+            // nagrania wymowy z Supabase Storage — działają też offline po pierwszym odsłuchaniu
+            urlPattern: /\/storage\/v1\/object\/public\/tts\/.*/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'tts', expiration: { maxEntries: 3000, maxAgeSeconds: 31536000 } },
+          },
           {
             urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/,
             handler: 'CacheFirst',
