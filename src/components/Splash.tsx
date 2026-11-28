@@ -6,7 +6,7 @@ export function Splash() {
         <circle cx="90" cy="90" r="70" fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="14" />
         <circle cx="90" cy="90" r="70" fill="none" stroke="#f5c518" strokeWidth="14" strokeLinecap="round" strokeDasharray="440" strokeDashoffset="120" transform="rotate(-90 90 90)" />
       </svg>
-      <div className="splash-name">Italiano</div>
+      <div className="splash-name">Parliamo</div>
     </div>
   );
 }

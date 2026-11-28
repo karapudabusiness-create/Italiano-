@@ -1,6 +1,6 @@
 // Obsługa powiadomień push (dołączana do service workera generowanego przez vite-plugin-pwa)
 self.addEventListener('push', (event) => {
-  let data = { title: 'Italiano', body: 'Czas na włoski!', url: self.registration.scope };
+  let data = { title: 'Parliamo', body: 'Czas na włoski!', url: self.registration.scope };
   try {
     data = { ...data, ...event.data.json() };
   } catch (e) {

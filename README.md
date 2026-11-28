@@ -1,4 +1,4 @@
-# Italiano
+# Parliamo
 
 Aplikacja (PWA) do nauki włoskiego dla osoby mówiącej po polsku i hiszpańsku. Cel: solidne A2 przed wyjazdem do Włoch w lutym 2027, potem dalej do B1 i B2.
 

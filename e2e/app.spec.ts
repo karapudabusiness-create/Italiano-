@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 /** Ekran startowy: test sprawdza tryb bez konta */
 async function openApp(page: Page, hash = '') {
   await page.goto('./' + hash);
-  await expect(page.getByRole('heading', { name: 'Italiano' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Parliamo', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Zaloguj przez Google' })).toBeVisible();
   await page.getByRole('button', { name: 'Kontynuuj bez logowania' }).click();
 }
@@ -84,7 +84,7 @@ test('zakładki Kurs, AI, Postępy i Ustawienia renderują się', async ({ page 
   await expect(page.getByRole('heading', { name: 'Corso' })).toBeVisible();
   await expect(page.getByText('Il passato prossimo con avere')).toBeVisible();
   await page.getByRole('button', { name: 'AI' }).click();
-  await expect(page.getByRole('heading', { name: 'Parliamo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Conversazione' })).toBeVisible();
   await page.getByRole('button', { name: 'Postępy' }).click();
   await expect(page.getByText('Szacowany poziom')).toBeVisible();
   await expect(page.getByText('Zeszyt błędów · 30 dni')).toBeVisible();

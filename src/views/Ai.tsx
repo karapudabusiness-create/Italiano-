@@ -39,7 +39,7 @@ export function Ai({ startDrill }: Props) {
       <header className="top">
         <div>
           <p className="eyebrow">Ćwiczenia z AI</p>
-          <h1 className="h1">Parliamo</h1>
+          <h1 className="h1">Conversazione</h1>
         </div>
         {tool && (
           <button className="btn small ghost" onClick={() => setTool(null)}>

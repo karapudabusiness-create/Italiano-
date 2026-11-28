@@ -28,8 +28,8 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['icon.svg', 'push-sw.js'],
       manifest: {
-        name: 'Italiano — nauka włoskiego',
-        short_name: 'Italiano',
+        name: 'Parliamo — nauka włoskiego',
+        short_name: 'Parliamo',
         description: 'Nauka włoskiego z adaptacyjnymi powtórkami i AI',
         lang: 'pl',
         theme_color: '#1d4fa0',
