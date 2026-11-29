@@ -61,7 +61,7 @@ input:focus, textarea:focus { border-color: var(--blue); }
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-top: 8px; padding-right: 52px; }
 /* zębatka ustawień: zawsze w prawym górnym rogu */
 .gear {
-  position: fixed; z-index: 11; top: calc(env(safe-area-inset-top) + 10px); right: max(12px, calc((100vw - 620px) / 2 + 12px));
+  position: absolute; /* przewija się razem ze stroną: widoczna u góry, nie zasłania treści */ z-index: 11; top: calc(env(safe-area-inset-top) + 10px); right: max(12px, calc((100vw - 620px) / 2 + 12px));
   width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
 }
@@ -69,7 +69,7 @@ input:focus, textarea:focus { border-color: var(--blue); }
 /* przycisk „Wróć” na wysokości zębatki, po jej lewej stronie; nagłówek schodzi niżej, żeby tytuł nie wchodził pod przyciski */
 .top.with-back { padding-top: 40px; }
 .backbtn {
-  position: fixed; z-index: 11; top: calc(env(safe-area-inset-top) + 10px); right: calc(max(12px, calc((100vw - 620px) / 2 + 12px)) + 52px);
+  position: absolute; z-index: 11; top: calc(env(safe-area-inset-top) + 10px); right: calc(max(12px, calc((100vw - 620px) / 2 + 12px)) + 52px);
   height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
   font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
 }
