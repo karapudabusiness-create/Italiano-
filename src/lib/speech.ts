@@ -79,7 +79,10 @@ async function download(url: string, onFrac: (f: number) => void): Promise<strin
       onFrac(total ? got / total : 1 - Math.exp(-got / 30_000));
     }
     if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
-    lastBlobUrl = URL.createObjectURL(new Blob(chunks as BlobPart[], { type: res.headers.get('content-type') ?? 'audio/mpeg' }));
+    const blob = new Blob(chunks as BlobPart[], { type: res.headers.get('content-type') ?? 'audio/mpeg' });
+    lastBlobUrl = URL.createObjectURL(blob);
+    envelope = null;
+    void buildEnvelope(blob, lastBlobUrl);
     return lastBlobUrl;
   } catch {
     return url;
@@ -283,6 +286,9 @@ export function speakDevice(text: string, rate = 0.95): Promise<void> {
     u.rate = rate;
     u.onend = finish;
     u.onerror = finish;
+    u.onboundary = () => {
+      lastBoundary = performance.now();
+    };
     // zabezpieczenie: niektóre przeglądarki nie zgłaszają końca mowy — nie blokujemy kolejki
     setTimeout(finish, 1500 + text.length * 110 / rate);
     speechSynthesis.speak(u);
@@ -399,4 +405,47 @@ export function prefetchSpeech(texts: string[]) {
       if (url) await fetch(url).catch(() => undefined);
     });
   }
+}
+
+// ---- poziom głośności mowy (do pulsowania ikony głośnika w rytm wymowy) ----
+const ENV_FPS = 40;
+/** obwiednia głośności bieżącego nagrania: poziom 0–1 co 1/40 s, liczona z pliku bez zmiany toru dźwięku */
+let envelope: { url: string; levels: Float32Array } | null = null;
+async function buildEnvelope(blob: Blob, url: string) {
+  try {
+    const Ctx = window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+    if (!Ctx) return;
+    const buf = await new Ctx(1, 1, 44_100).decodeAudioData(await blob.arrayBuffer());
+    const data = buf.getChannelData(0);
+    const step = Math.max(1, Math.floor(buf.sampleRate / ENV_FPS));
+    const levels = new Float32Array(Math.ceil(data.length / step));
+    for (let f = 0; f < levels.length; f++) {
+      let sum = 0;
+      const end = Math.min(data.length, (f + 1) * step);
+      for (let i = f * step; i < end; i++) sum += data[i] * data[i];
+      levels[f] = Math.sqrt(sum / Math.max(1, end - f * step));
+    }
+    // normalizacja do głośnych fragmentów (95. percentyl), żeby ciche nagrania też wyraźnie pulsowały
+    const top = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.95)] || 1;
+    for (let f = 0; f < levels.length; f++) levels[f] = Math.min(1, levels[f] / top);
+    if (url === lastBlobUrl) envelope = { url, levels };
+  } catch {
+    /* bez obwiedni ikona pulsuje równym rytmem */
+  }
+}
+
+/** ostatnie słowo wypowiedziane przez głos systemowy (zdarzenie boundary) */
+let lastBoundary = 0;
+
+/** Bieżący poziom mowy 0–1 dla danego tekstu (0, gdy ten tekst nie jest odtwarzany) */
+export function getSpeechLevel(text: string): number {
+  if (status.text !== text || status.phase !== 'playing') return 0;
+  const a = current;
+  if (a && !a.paused) {
+    if (envelope && envelope.url === a.src) return envelope.levels[Math.floor(a.currentTime * ENV_FPS)] ?? 0;
+    return 0.45 + 0.35 * Math.sin(performance.now() / 110); // obwiednia jeszcze się liczy
+  }
+  // głos systemowy: impuls na każde słowo, a bez zdarzeń słów równy rytm sylab
+  const since = performance.now() - lastBoundary;
+  return since < 600 ? Math.exp(-since / 140) : 0.45 + 0.35 * Math.sin(performance.now() / 110);
 }

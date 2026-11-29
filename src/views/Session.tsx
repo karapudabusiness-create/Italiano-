@@ -9,7 +9,7 @@ import { computePace } from '../engine/pace';
 import { PERSONS } from '../content/course';
 import { activity, getState, recordAnswer, resetActivity, updateProgress, updateToday, useApp } from '../lib/store';
 import { useCourse } from '../lib/useCourse';
-import { speak, listen, prefetchSpeech, stopSpeaking, sttSupported, ttsSupported, useSpeechPhase, useSpeechProgress } from '../lib/speech';
+import { speak, listen, prefetchSpeech, stopSpeaking, sttSupported, ttsSupported, useSpeechPhase, useSpeechProgress, getSpeechLevel } from '../lib/speech';
 import { aiAvailable, ask, askJson, langHint, learnerContext, learnerLine } from '../lib/ai';
 import { knowsSpanish } from '../engine/profile';
 import type { ActivityKind } from '../engine/progress';
@@ -259,10 +259,28 @@ function Speaker({ text, rate, big }: { text: string; rate: number; big?: boolea
   // pełne koło (zamknięte znów na górze), gdy głos mówi
   const phase = useSpeechPhase(text);
   const progress = useSpeechProgress(text);
+  const icon = useRef<SVGSVGElement>(null);
+  // podczas mowy ikona pulsuje w rytm głośności nagrania (poza Reactem, klatka po klatce)
+  useEffect(() => {
+    if (phase !== 'playing') {
+      if (icon.current) icon.current.style.transform = '';
+      return;
+    }
+    let raf = 0;
+    let smooth = 0;
+    const loop = () => {
+      const lvl = getSpeechLevel(text);
+      smooth += (lvl - smooth) * 0.35;
+      if (icon.current) icon.current.style.transform = `scale(${1 + 0.3 * smooth})`;
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [phase, text]);
   if (!ttsSupported()) return null;
   return (
     <button className={'speaker' + (big ? ' big' : '') + (phase !== 'idle' ? ' ' + phase : '')} onClick={() => speak(text, rate)} aria-label="Odsłuchaj" aria-busy={phase === 'loading'}>
-      <svg viewBox="0 0 24 24" width={big ? 30 : 20} height={big ? 30 : 20}>
+      <svg ref={icon} className="spk-icon" viewBox="0 0 24 24" width={big ? 30 : 20} height={big ? 30 : 20}>
         <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
         <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />
       </svg>

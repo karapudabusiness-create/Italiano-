@@ -475,3 +475,5 @@ textarea { resize: vertical; }
 .spk-track { stroke: rgb(245 197 24 / .22); }
 .spk-fill { stroke: var(--lemon); stroke-linecap: round; transition: stroke-dasharray .12s linear; }
 .speaker.playing .spk-fill { stroke-linecap: butt; }
+.spk-icon { transform-origin: 50% 50%; will-change: transform; }
+@media (prefers-reduced-motion: reduce) { .spk-icon { transform: none !important; } }
