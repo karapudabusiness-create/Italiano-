@@ -14,6 +14,7 @@ import { useAutoWriteNext } from './views/aiTasks';
 import { aiAvailable } from './lib/ai';
 import { reviewDue, runWeeklyReview } from './lib/review';
 import { logVisit } from './lib/visits';
+import { stopSpeaking } from './lib/speech';
 
 /** Minimalny czas ekranu ładowania od otwarcia aplikacji (ms) */
 const SPLASH_MS = 1200;
@@ -93,6 +94,11 @@ export default function App() {
   useEffect(() => {
     if (consentVersion !== PRIVACY_VERSION && consentPending() && (!cloudEnabled || !session || pulled)) void acceptPrivacy();
   });
+
+  // zmiana zakładki ucisza głos z poprzedniego ekranu (np. próbkę z Ustawień)
+  useEffect(() => {
+    stopSpeaking();
+  }, [tab]);
 
   // statystyki odwiedzin: raz na otwarcie, gdy wiadomo już, czy użytkownik jest zalogowany
   useEffect(() => {

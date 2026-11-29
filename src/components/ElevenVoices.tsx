@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { updateProgress, useApp } from '../lib/store';
-import { getLastTtsError, speak } from '../lib/speech';
+import { getLastTtsError, speak, stopSpeaking } from '../lib/speech';
 
 interface Voice {
   id: string;
@@ -41,19 +41,28 @@ export function ElevenVoices() {
     })();
   }, [session]);
 
-  const choose = (id: string) =>
+  // wyjście z Ustawień ucisza próbkę, żeby nie grała już na innym ekranie
+  useEffect(() => {
+    return () => stopSpeaking();
+  }, []);
+
+  /** wybór głosu ucisza poprzednią próbkę (także tę, która jeszcze się ładuje): gra tylko to, co włączysz ręcznie */
+  const choose = (id: string) => {
+    stopSpeaking();
+    setPlaying(null);
     updateProgress((p) => {
       p.settings = { ...p.settings, elevenVoice: id };
     });
+  };
 
   const sample = async (id: string) => {
-    choose(id);
+    if (id !== current) choose(id);
     setPlaying(id);
-    // wybrany głos zapisuje się od razu, więc próbka idzie już nim (i trafia do cache — kolejne odsłuchania nie zużywają limitu)
-    await new Promise((r) => setTimeout(r, 50));
+    // wybrany głos zapisuje się od razu (synchronicznie), więc próbka idzie już nim; bez opóźnienia,
+    // żeby zmiana głosu tuż po stuknięciu unieważniła tę próbkę zamiast odpalić ją nowym głosem
     const used = await speak(SAMPLE, rate, { provider: 'eleven', force: true });
+    if (used === 'stale') return; // w międzyczasie zmieniono głos albo stuknięto inną próbkę
     setPlaying(null);
-    if (used === 'stale') return; // w międzyczasie stuknięto inną próbkę
     const why = getLastTtsError();
     setHint(
       used === 'eleven'
@@ -81,6 +90,8 @@ export function ElevenVoices() {
   const cat = catPick ?? currentCat ?? groups[0]?.[0];
   const catList = groups.find(([t]) => t === cat)?.[1] ?? [];
   const pickCat = (t: string) => {
+    stopSpeaking();
+    setPlaying(null);
     setCatPick(t);
     // po zmianie kategorii od razu wybierz pierwszy głos z niej, żeby lista nie była pusta
     const list = groups.find(([x]) => x === t)?.[1] ?? [];
