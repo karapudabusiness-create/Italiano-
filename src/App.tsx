@@ -76,6 +76,8 @@ export default function App() {
   const pulled = useApp((s) => s.pulled);
   const profile = useApp((s) => s.progress.profile);
   const [redo, setRedo] = useState(false);
+  // formularz zostaje na ekranie od ułożenia profilu aż do „Zaczynamy” na ekranie z gotowym programem
+  const [onboarding, setOnboarding] = useState(false);
 
   const start = (kind: SessionKind, unitId?: string, tasks?: Task[], weakIds?: string[]) => setActive({ kind, unitId, tasks, weakIds, key: Date.now() });
 
@@ -97,13 +99,15 @@ export default function App() {
 
   // 4) formularz startowy — dopiero gdy wiadomo, czy użytkownik nie wypełnił go już na innym urządzeniu
   if (cloudEnabled && session && !pulled) return <Splash />;
-  if (!profile || redo)
+  if (!profile || redo || onboarding)
     return (
       <Onboarding
         initial={redo ? profile : undefined}
         onCancel={redo ? () => setRedo(false) : undefined}
+        onPlanning={() => setOnboarding(true)}
         onDone={() => {
           setRedo(false);
+          setOnboarding(false);
           setTab('oggi');
         }}
       />

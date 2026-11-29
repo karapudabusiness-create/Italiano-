@@ -459,3 +459,10 @@ textarea { resize: vertical; }
 .milestones li span { font-size: 13px; font-weight: 600; color: var(--muted); }
 .milestones li.next { border-left-color: var(--blue); font-weight: 600; }
 .milestones li.past { color: var(--muted); }
+.onb-path { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.onb-path li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.onb-path-n { width: 28px; height: 28px; border-radius: 14px; background: var(--blue-soft); color: var(--blue); font-weight: 700; font-size: 14px; display: grid; place-items: center; flex-shrink: 0; }
+.onb-path-t { display: flex; flex-direction: column; min-width: 0; }
+.onb-path-t b { font-size: 15px; }
+.onb-path-t small { font-size: 13px; color: var(--muted); }
+.onb-start { min-height: 52px; padding: 0 26px; font-size: 17px; flex-shrink: 0; }

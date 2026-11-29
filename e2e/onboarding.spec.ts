@@ -5,12 +5,19 @@ test('formularz startowy: pytania po kolei, plan od AI, potem panel nauki', asyn
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   let planPrompt = '';
+  let lessonCalls = 0;
   await mockBackend(
     page,
     (b) => {
       if (b.system?.includes('metodykiem')) {
         planPrompt = b.messages[0].content;
         return { summary: 'Skupimy się na rozmowach w pracy.', note: 'Uczennica pracuje z Włochami.', milestones: [{ title: 'Przedstawisz się na spotkaniu', by: '2027-03-01' }], scenarios: ['spotkanie z klientem w Mediolanie'], syllabus: [{ unit: 'u01' }, { level: 'A1', title: 'In ufficio', sub: 'Biuro i współpracownicy', brief: 'Słownictwo biurowe, przedstawianie się w pracy, rozmowy z klientem z Mediolanu.' }, { unit: 'u02' }, { unit: 'u04' }, { level: 'A1', title: 'La riunione', sub: 'Spotkania', brief: 'Umawianie spotkań, godziny, dni tygodnia, prowadzenie krótkiej rozmowy na spotkaniu.' }, { unit: 'u03' }, { level: 'A2', title: 'Il cliente', sub: 'Rozmowy z klientem', brief: 'Prośby, grzeczne formy z Lei, oferta, cena, termin dostawy.' }] };
+      }
+      // pisanie lekcji i korekta: lekcja „In ufficio” pod uczennicę
+      if (b.system?.includes('autorem kursu') || b.system?.includes('redaktorem')) {
+        lessonCalls++;
+        const words = ['la scrivania', 'il collega', 'la riunione', 'il cliente', 'la email', 'il progetto', 'la scadenza', 'il capo', 'l’ufficio', 'la stampante'];
+        return { title: 'In ufficio', sub: 'Biuro', note: 'Notatka', items: words.map((w) => ({ it: w, pl: 'pl ' + w, es: '', ex: `Ecco ${w} nuovo.`, ex_pl: 'Oto.' })), conj: [], gram: [] };
       }
       return {};
     },
@@ -61,7 +68,14 @@ test('formularz startowy: pytania po kolei, plan od AI, potem panel nauki', asyn
   await page.getByRole('button', { name: 'Ułóż mój program' }).click();
 
   await expect(page.getByRole('heading', { name: 'Dobieramy program nauki dopasowany do Ciebie' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Oggi' })).toBeVisible({ timeout: 15_000 });
+  // ekran z gotowym programem: cała ścieżka lekcji, pierwsza lekcja AI już napisana
+  await expect(page.getByRole('heading', { name: 'Ola, Twój program jest gotowy' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.onb-path li')).toHaveCount(6);
+  await expect(page.locator('.onb-path li').filter({ hasText: 'In ufficio' })).toContainText('napisana dla Ciebie');
+  await expect(page.locator('.onb-path li').filter({ hasText: 'La riunione' })).toContainText('AI napisze ją dla Ciebie');
+  expect(lessonCalls).toBe(2); // napisanie + korekta, tylko pierwszej lekcji
+  await page.getByRole('button', { name: 'Zaczynamy' }).click();
+  await expect(page.getByRole('heading', { name: 'Oggi' })).toBeVisible();
   await expect(page.getByText('Skupimy się na rozmowach w pracy.')).toBeVisible();
   await expect(page.getByText('Przedstawisz się na spotkaniu')).toBeVisible();
   expect(planPrompt).toContain('Pracuję z klientami z Mediolanu');

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FOCUS,
   GOALS,
@@ -14,7 +14,13 @@ import {
   type LearnerProfile,
 } from '../engine/profile';
 import { generatePlan } from '../lib/plan';
-import { updateProgress } from '../lib/store';
+import { getState, updateProgress } from '../lib/store';
+import { aiAvailable } from '../lib/ai';
+import { UNITS } from '../content/course';
+import { buildCatalog } from '../engine/catalog';
+import { resolveSyllabus, unitsForProfile, type LearningPlan } from '../engine/profile';
+import { generateUnit } from './aiTasks';
+import { useCourse } from '../lib/useCourse';
 
 type Step = 'name' | 'goals' | 'description' | 'deadline' | 'stage' | 'level' | 'languages' | 'minutes' | 'focus';
 const BASE: Step[] = ['name', 'goals', 'description', 'deadline', 'level', 'languages', 'minutes', 'focus'];
@@ -22,7 +28,21 @@ const TOTAL = BASE.length;
 
 /** Ekran ładowania trwa co najmniej tyle, żeby dało się przeczytać kolejne kroki */
 const MIN_PLANNING_MS = 4000;
-const PLAN_STEPS = ['Analizujemy Twój cel i sytuacje', 'Układamy kolejność lekcji', 'Ustalamy dzienne tempo i etapy', 'Przygotowujemy pierwsze rozmowy z AI'];
+/** Pierwsza lekcja pisana na ekranie ładowania: dłużej nie czekamy, dokończy się w tle */
+const FIRST_LESSON_MAX_MS = 100_000;
+const PLAN_STEPS = ['Analizujemy Twój cel i sytuacje', 'Układamy program kursu', 'Piszemy Twoją pierwszą lekcję', 'Ustalamy tempo i kamienie milowe'];
+
+/** Pisze pierwszy temat AI z programu, z kontekstem lekcji, które go poprzedzają */
+async function writeFirstLesson(plan: LearningPlan, prof: LearnerProfile) {
+  if (!plan.syllabus || !aiAvailable()) return;
+  const { progress } = getState();
+  const r = resolveSyllabus(plan.syllabus, unitsForProfile(UNITS, prof), unitsForProfile(progress.aiUnits, prof), progress.cards, prof.minutes);
+  const k = r.sequence.findIndex((x) => x.topic);
+  if (k < 0) return;
+  const before = r.sequence.slice(0, k).flatMap((x) => (x.unit ? [x.unit] : []));
+  const job = generateUnit(r.sequence[k].topic!, { cards: buildCatalog(before).cards, unitTitles: before.map((u) => u.title) });
+  await Promise.race([job.catch(() => undefined), new Promise((res) => setTimeout(res, FIRST_LESSON_MAX_MS))]);
+}
 
 const ArrowIcon = () => (
   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -45,15 +65,17 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 interface Props {
   /** odpowiedzi do poprawienia (ponowne wypełnienie z Ustawień) */
   initial?: LearnerProfile;
+  /** start układania programu: od tej chwili formularz zostaje na ekranie aż do „Zaczynamy” */
+  onPlanning: () => void;
   onDone: () => void;
   /** zamknięcie bez zmian — tylko przy ponownym wypełnianiu */
   onCancel?: () => void;
 }
 
-export function Onboarding({ initial, onDone, onCancel }: Props) {
+export function Onboarding({ initial, onPlanning, onDone, onCancel }: Props) {
   const [d, setD] = useState<Partial<LearnerProfile>>(() => (initial ? { ...initial } : { goals: [], focus: [] }));
   const [i, setI] = useState(0);
-  const [planning, setPlanning] = useState(false);
+  const [phase, setPhase] = useState<'form' | 'plan' | 'lesson' | 'finish' | 'ready'>('form');
   const steps: Step[] = d.hasDeadline ? ['name', 'goals', 'description', 'deadline', 'stage', 'level', 'languages', 'minutes', 'focus'] : BASE;
   const step = steps[Math.min(i, steps.length - 1)];
   const num = BASE.indexOf(step === 'stage' ? 'deadline' : step) + 1;
@@ -86,14 +108,18 @@ export function Onboarding({ initial, onDone, onCancel }: Props) {
       minutes: d.minutes!,
       focus: d.focus!,
     };
-    setPlanning(true);
+    onPlanning();
+    setPhase('plan');
     void (async () => {
       const started = Date.now();
       const plan = await generatePlan(prof);
-      const wait = MIN_PLANNING_MS - (Date.now() - started);
-      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       updateProgress((p) => applyProfile(p, prof, plan));
-      onDone();
+      setPhase('lesson');
+      await writeFirstLesson(plan, prof);
+      setPhase('finish');
+      const wait = MIN_PLANNING_MS - (Date.now() - started);
+      await new Promise((r) => setTimeout(r, Math.max(700, wait)));
+      setPhase('ready');
     })();
   }
 
@@ -102,7 +128,8 @@ export function Onboarding({ initial, onDone, onCancel }: Props) {
     else onCancel?.();
   }
 
-  if (planning) return <Planning />;
+  if (phase === 'ready') return <Ready onStart={onDone} />;
+  if (phase !== 'form') return <Planning done={phase === 'plan' ? 0 : phase === 'lesson' ? 2 : 3} />;
 
   return (
     <div className="onb">
@@ -338,23 +365,20 @@ function BigOption({ on, title, sub, onClick }: { on: boolean; title: string; su
   );
 }
 
-function Planning() {
-  const [shown, setShown] = useState(0);
-  const t = useRef<number[]>([]);
+function Planning({ done }: { done: number }) {
+  // pierwszy krok zapala się po chwili, żeby od razu było widać ruch; reszta idzie za prawdziwą pracą
+  const [warm, setWarm] = useState(0);
   useEffect(() => {
-    // kolejne kroki zapalają się co chwilę; ostatni czeka, aż AI skończy
-    t.current = PLAN_STEPS.slice(0, -1).map((_, k) => window.setTimeout(() => setShown(k + 1), 900 * (k + 1)));
-    const timers = t.current;
-    return () => {
-      timers.forEach(clearTimeout);
-    };
+    const t = window.setTimeout(() => setWarm(1), 1200);
+    return () => clearTimeout(t);
   }, []);
+  const shown = done === 0 ? warm : done;
   return (
     <div className="onb-plan" aria-busy="true">
       <p className="onb-plan-brand">Parliamo</p>
       <div className="onb-spinner" aria-hidden="true" />
       <h1 className="onb-plan-title">Dobieramy program nauki dopasowany do Ciebie</h1>
-      <p className="onb-plan-help">To potrwa kilkanaście sekund. Panel nauki otworzy się sam, gdy plan będzie gotowy.</p>
+      <p className="onb-plan-help">To może potrwać do minuty. Program i pierwsza lekcja powstają specjalnie dla Ciebie.</p>
       <ul className="onb-plan-steps">
         {PLAN_STEPS.map((s, k) => (
           <li key={s} className={k < shown ? 'done' : k === shown ? 'now' : ''}>
@@ -363,6 +387,61 @@ function Planning() {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+function Ready({ onStart }: { onStart: () => void }) {
+  const course = useCourse();
+  const plan = getState().progress.plan;
+  const name = getState().progress.profile?.name;
+  const fmt = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
+  const lessons = course.sequence.filter((x) => x.topic || (x.unit && x.unit.id !== 'conv'));
+  return (
+    <div className="onb onb-ready">
+      <div className="onb-q">
+        <p className="onb-eyebrow">Gotowe</p>
+        <h1 className="onb-title">{name ? `${name}, Twój program jest gotowy` : 'Twój program jest gotowy'}</h1>
+        {plan?.summary && <p className="onb-help">{plan.summary}</p>}
+        {!!plan?.milestones.length && (
+          <>
+            <p className="onb-sub">Kamienie milowe</p>
+            <ol className="milestones">
+              {plan.milestones.map((m) => (
+                <li key={m.by + m.title}>
+                  <span>{fmt(m.by)}</span>
+                  {m.title}
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+        <p className="onb-sub">Twoje lekcje ({lessons.length})</p>
+        <ol className="onb-path">
+          {lessons.map(({ unit, topic }, k) => {
+            const x = (unit ?? topic)!;
+            const ai = !!topic || unit?.source === 'ai';
+            return (
+              <li key={x.id}>
+                <span className="onb-path-n">{k + 1}</span>
+                <span className="onb-path-t">
+                  <b>{x.title}</b>
+                  <small>
+                    tydz. {x.week} · {x.level}
+                    {ai ? (unit ? ' · napisana dla Ciebie' : ' · AI napisze ją dla Ciebie') : ''}
+                  </small>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      <div className="onb-foot">
+        <span>Kolejne lekcje AI napisze, zanim do nich dojdziesz</span>
+        <button className="btn primary onb-start" onClick={onStart}>
+          Zaczynamy
+        </button>
+      </div>
     </div>
   );
 }

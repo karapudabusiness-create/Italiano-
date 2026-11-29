@@ -21,8 +21,19 @@ interface GenUnit {
   gram?: { sentence: string; answer: string; options: string[]; pl: string; why: string }[];
 }
 
+/** Lekcje, które właśnie się piszą: ten sam temat zamówiony drugi raz czeka na pierwsze zamówienie */
+const inflight = new Map<string, Promise<Unit>>();
+
 /** Generuje nową jednostkę z planu i dopisuje ją do kursu (zapisywana w chmurze razem z postępem) */
-export async function generateUnit(topic: RoadmapTopic, course: CourseView) {
+export function generateUnit(topic: RoadmapTopic, course: Pick<CourseView, 'cards' | 'unitTitles'>): Promise<Unit> {
+  const running = inflight.get(topic.id);
+  if (running) return running;
+  const job = writeUnit(topic, course).finally(() => inflight.delete(topic.id));
+  inflight.set(topic.id, job);
+  return job;
+}
+
+async function writeUnit(topic: RoadmapTopic, course: Pick<CourseView, 'cards' | 'unitTitles'>): Promise<Unit> {
   const existing = new Set([...course.cards.values()].map((c) => c.it.toLowerCase()));
   const draft = await askJson<GenUnit>(
     learnerContext(course.cards, course.unitTitles) +
@@ -149,21 +160,15 @@ export function addConversationWords(words: { it: string; pl: string; es?: strin
   });
 }
 
-/** Temat, który właśnie się pisze w tle (żeby nie zamawiać go dwa razy) */
-let writing: string | null = null;
+/** Tematy, których nie udało się napisać w tle w tej sesji (bez ponawiania w kółko) */
 const failed = new Set<string>();
 
 /** Pisze w tle następną lekcję z programu, gdy uczeń się do niej zbliża */
 export function useAutoWriteNext(course: CourseView, enabled: boolean) {
   const topic = course.nextTopicDue;
   useEffect(() => {
-    if (!enabled || !topic || writing || failed.has(topic.id)) return;
-    writing = topic.id;
-    generateUnit(topic, course)
-      .catch(() => failed.add(topic.id))
-      .finally(() => {
-        writing = null;
-      });
+    if (!enabled || !topic || failed.has(topic.id)) return;
+    generateUnit(topic, course).catch(() => failed.add(topic.id));
     // course zmienia się po każdej odpowiedzi; liczy się tylko to, który temat jest następny
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, topic?.id]);
