@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 // Wymowa (synteza mowy) i rozpoznawanie mowy z przeglądarki, po włosku.
 
 let itVoice: SpeechSynthesisVoice | null = null;
@@ -129,15 +130,16 @@ if (typeof window !== 'undefined') {
 }
 
 /** Odtwarza plik dźwiękowy wspólnym odtwarzaczem; false = nie udało się (wtedy używamy innego głosu) */
-export function playUrl(url: string, rate: number) {
+export function playUrl(url: string, rate: number, onStart?: () => void) {
   return new Promise<boolean>((resolve) => {
     const a = getPlayer();
     current = a;
+    a.onplaying = () => onStart?.();
     let done = false;
     const finish = (ok: boolean) => {
       if (done) return;
       done = true;
-      a.onended = a.onerror = null;
+      a.onended = a.onerror = a.onplaying = null;
       resolve(ok);
     };
     a.onended = () => finish(true);
@@ -157,6 +159,20 @@ export async function speak(text: string, rate = 0.95, opts: { provider?: Provid
   // każde nowe odtworzenie (albo przejście dalej) unieważnia poprzednie, które jeszcze czeka na nagranie z serwera
   const my = speakSeq;
   const stale = () => my !== speakSeq;
+  setStatus(text, 'loading');
+  const started = () => !stale() && setStatus(text, 'playing');
+  const res = await speakInner(text, rate, opts, stale, started);
+  if (!stale()) setStatus('', 'idle');
+  return res;
+}
+
+async function speakInner(
+  text: string,
+  rate: number,
+  opts: { provider?: Provider; force?: boolean },
+  stale: () => boolean,
+  started: () => void,
+): Promise<Provider | 'device' | 'stale'> {
   // force: próbka głosu w Ustawieniach gra głosem z chmury niezależnie od ustawienia „Głos”
   if (opts.force || getState().progress.settings.voice === 'cloud') {
     const chat = opts.provider === 'eleven';
@@ -170,11 +186,12 @@ export async function speak(text: string, rate = 0.95, opts: { provider?: Provid
         return null;
       });
       if (stale()) return 'stale';
-      if (url && (await playUrl(url, rate))) return prov;
+      if (url && (await playUrl(url, rate, started))) return prov;
       if (stale()) return 'stale';
     }
   }
   if (stale()) return 'stale';
+  started();
   await speakDevice(text, rate);
   return 'device';
 }
@@ -212,11 +229,32 @@ export function speakDevice(text: string, rate = 0.95): Promise<void> {
   });
 }
 
+/** Co teraz robi głos: ładuje nagranie albo mówi — do obwódki przy przycisku głośnika */
+export type SpeechPhase = 'idle' | 'loading' | 'playing';
+let status: { text: string; phase: SpeechPhase } = { text: '', phase: 'idle' };
+const statusListeners = new Set<() => void>();
+function setStatus(text: string, phase: SpeechPhase) {
+  if (status.text === text && status.phase === phase) return;
+  status = { text, phase };
+  statusListeners.forEach((l) => l());
+}
+/** Stan głosu dla danego tekstu (inne teksty widzą „idle”) */
+export function useSpeechPhase(text: string): SpeechPhase {
+  return useSyncExternalStore(
+    (l) => {
+      statusListeners.add(l);
+      return () => statusListeners.delete(l);
+    },
+    () => (status.text === text ? status.phase : 'idle'),
+  );
+}
+
 /** licznik odtworzeń: zmienia się przy każdym zatrzymaniu, więc spóźnione nagranie wie, że ma już nie grać */
 let speakSeq = 0;
 
 export function stopSpeaking() {
   speakSeq++;
+  setStatus('', 'idle');
   if (current) {
     current.pause();
     current.onended?.(new Event('ended'));

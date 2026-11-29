@@ -242,7 +242,7 @@ textarea { resize: vertical; }
 .example p:first-child { font-size: 18px; }
 .conj { border-collapse: collapse; margin-top: 8px; font-size: 18px; }
 .conj td { padding: 6px 18px 6px 0; border-bottom: 1px solid var(--line); }
-.speaker { width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--surface); color: var(--blue); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; vertical-align: middle; }
+.speaker { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--surface); color: var(--blue); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; vertical-align: middle; }
 .speaker.big { width: 96px; height: 96px; background: var(--blue); color: #fff; border: 0; }
 
 .choices { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
@@ -468,3 +468,8 @@ textarea { resize: vertical; }
 .onb-start { min-height: 52px; padding: 0 26px; font-size: 17px; flex-shrink: 0; }
 .onb-plan-help { min-height: 3em; }
 .onb-plan-foot { margin: auto 0 0; font-size: 13px; color: rgb(255 255 255 / .6); }
+/* głośnik: żółta obwódka ładowania i mówienia */
+.speaker::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid transparent; pointer-events: none; transition: border-color .2s; }
+.speaker.loading::after { border-color: rgb(245 197 24 / .25); border-top-color: var(--lemon); animation: onb-spin .8s linear infinite; }
+.speaker.playing::after { border-color: var(--lemon); }
+@media (prefers-reduced-motion: reduce) { .speaker.loading::after { animation-duration: 2.4s; } }
