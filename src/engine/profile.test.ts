@@ -136,4 +136,16 @@ describe('profil ucznia', () => {
     expect(next.reviews?.at(-1)?.changes).toEqual(['Dokładam przyimki']);
     expect(applyReview(plan, { summary: '' }, UNITS, written, P, 'A1')).toBeNull();
   });
+
+  it('zaczęte lekcje AI z poprzedniego planu są na początku ścieżki, przed nienapisanymi tematami', () => {
+    const t = { id: 'p9', week: 0, level: 'B1' as const, title: 'Il congiuntivo', sub: '', brief: 'b' };
+    const old = { ...UNITS[0], id: 'pold-1', source: 'ai' as const };
+    const fresh = { ...UNITS[0], id: 'pold-2', source: 'ai' as const }; // napisana, ale nie zaczęta
+    const P = { 'v:pold-1:0': {} } as never;
+    const r = resolveSyllabus([t], UNITS, [old, fresh], P, 60);
+    expect(r.sequence[0].unit?.id).toBe('pold-1');
+    expect(r.sequence[0].kept).toBeFalsy();
+    expect(r.sequence[1].topic?.id).toBe('p9');
+    expect(r.sequence.at(-1)?.unit?.id).toBe('pold-2');
+  });
 });

@@ -292,11 +292,16 @@ export function resolveSyllabus(
   const byId = new Map([...courseUnits, ...aiUnits].map((u) => [u.id, u]));
   const inPlan = new Set(syllabus.map((x) => (typeof x === 'string' ? x : x.id)));
   const studied = (u: Unit) => Object.keys(P).some((id) => id.split(':')[1] === u.id);
+  // gotowe lekcje spoza programu z postępami (zwykle poniżej poziomu ucznia): na końcu, tylko dla powtórek
   const kept = courseUnits.filter((u) => !inPlan.has(u.id) && studied(u));
   // lekcji tygodniowo: dzienny limit nowych kart (16 przy 60 min) × 7 dni / ok. 25 kart w lekcji
   const perWeek = Math.max(1, ((minutes / 60) * 16 * 7) / 25);
   const sequence: { unit?: Unit; topic?: RoadmapTopic; kept?: boolean }[] = [];
-  syllabus.forEach((x, i) => {
+  // zaczęte lekcje AI spoza obecnego programu (np. z poprzedniego planu) idą na początek ścieżki:
+  // to materiał, w którym uczeń właśnie jest, więc nie może wylądować za nienapisanymi tematami
+  const carried = aiUnits.filter((u) => !inPlan.has(u.id) && u.id !== 'conv' && studied(u));
+  const carriedIds = new Set(carried.map((u) => u.id));
+  [...carried.map((u) => u.id), ...syllabus].forEach((x, i) => {
     const week = Math.floor(i / perWeek) + 1;
     const id = typeof x === 'string' ? x : x.id;
     const u = byId.get(id);
@@ -305,7 +310,7 @@ export function resolveSyllabus(
   });
   // zaczęte wcześniej lekcje spoza programu: na końcu, tylko żeby nie zgubić ich powtórek
   kept.forEach((u) => sequence.push({ unit: u, kept: true }));
-  const extra = aiUnits.filter((u) => !inPlan.has(u.id));
+  const extra = aiUnits.filter((u) => !inPlan.has(u.id) && !carriedIds.has(u.id));
   extra.forEach((u) => sequence.push({ unit: u, kept: true }));
   return {
     units: sequence.flatMap((x) => (x.unit ? [x.unit] : [])),
