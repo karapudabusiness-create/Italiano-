@@ -1,3 +1,4 @@
+import { FOCUS_MODES, type FocusId } from './profile';
 import type { Card } from './catalog';
 import { isNoun, splitArticle } from './catalog';
 import type { CardState } from './srs';
@@ -37,6 +38,8 @@ export type SessionKind = 'rev' | 'new' | 'quick' | 'weak' | 'test' | 'placement
 
 export interface Caps {
   tts: boolean;
+  /** priorytety ucznia z formularza: ich ćwiczenia pojawiają się częściej */
+  focus?: FocusId[];
 }
 
 const pick = <T,>(xs: T[], rnd = Math.random) => xs[Math.floor(rnd() * xs.length)];
@@ -82,6 +85,7 @@ export function pickMode(card: Card, st: CardState | undefined, caps: Caps, rnd 
     if (caps.tts) options.push('dict');
     if (orderable(card)) options.push('order');
   }
+  for (const f of caps.focus ?? []) for (const m of FOCUS_MODES[f]) if (options.includes(m as Mode)) options.push(m as Mode, m as Mode);
   return pick(options, rnd);
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { askJson, learnerContext, type Msg } from '../lib/ai';
+import { askJson, learnerContext, learnerLine, type Msg } from '../lib/ai';
+import { getState } from '../lib/store';
 import { activity, recordAnswer, resetActivity, useApp } from '../lib/store';
 import { useCourse } from '../lib/useCourse';
 import { listen, sttSupported, stopSpeaking } from '../lib/speech';
@@ -76,7 +77,10 @@ export function Live({ onExit }: { onExit: () => void }) {
     setBusy(true);
     setErr(null);
     try {
-      const seed = description?.trim() || PLACES[Math.floor(Math.random() * PLACES.length)];
+      // sytuacje z programu ucznia mają pierwszeństwo przed ogólną listą miejsc
+      const own = getState().progress.plan?.scenarios ?? [];
+      const pool = own.length && Math.random() < 0.75 ? own : PLACES;
+      const seed = description?.trim() || pool[Math.floor(Math.random() * pool.length)];
       const s = await askJson<Scenario>(
         learnerContext(course.cards, course.unitTitles),
         `Wymyśl krótką sytuację do rozmowy po włosku. ${description?.trim() ? `Uczeń opisał ją tak: "${seed}".` : `Miejsce: ${seed}.`}
@@ -176,7 +180,7 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
     try {
       const prev = turnsRef.current.slice(0, index).slice(-4).map((t) => (t.role === 'user' ? 'UCZEŃ: ' : 'AI: ') + t.it).join('\n');
       const r = await askJson<{ ok: boolean; corrected: string; explain: string; tags: string[] }>(
-        'Jesteś nauczycielem włoskiego. Uczeń: Polak znający hiszpański (B1+). Oceniasz jedną wypowiedź ustną (transkrypcja z mikrofonu, więc ignoruj brak interpunkcji i wielkich liter).',
+        `Jesteś nauczycielem włoskiego. ${learnerLine()} Oceniasz jedną wypowiedź ustną (transkrypcja z mikrofonu, więc ignoruj brak interpunkcji i wielkich liter).`,
         `Kontekst:\n${prev}\nWypowiedź ucznia: "${text}"\nJSON: {"ok":true/false,"corrected":"naturalna poprawna wersja","explain":"po polsku, 1 zdanie; pusty gdy ok","tags":["z listy: ${VALID_TAGS.join(', ')}"]}`,
         { tier: 'quick', maxTokens: 250 },
       );

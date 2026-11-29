@@ -5,6 +5,7 @@ import { useApp } from './lib/store';
 import { cloudEnabled } from './lib/supabase';
 import { Welcome } from './views/Welcome';
 import { Splash } from './components/Splash';
+import { Onboarding } from './views/Onboarding';
 
 /** Minimalny czas ekranu ładowania od otwarcia aplikacji (ms) */
 const SPLASH_MS = 1200;
@@ -69,6 +70,10 @@ export default function App() {
     }
   });
 
+  const pulled = useApp((s) => s.pulled);
+  const profile = useApp((s) => s.progress.profile);
+  const [redo, setRedo] = useState(false);
+
   const start = (kind: SessionKind, unitId?: string, tasks?: Task[], weakIds?: string[]) => setActive({ kind, unitId, tasks, weakIds, key: Date.now() });
 
   // 1) ekran ładowania (logo + nazwa), 2) logowanie, jeśli trzeba, 3) aplikacja
@@ -87,6 +92,20 @@ export default function App() {
       />
     );
 
+  // 4) formularz startowy — dopiero gdy wiadomo, czy użytkownik nie wypełnił go już na innym urządzeniu
+  if (cloudEnabled && session && !pulled) return <Splash />;
+  if (!profile || redo)
+    return (
+      <Onboarding
+        initial={redo ? profile : undefined}
+        onCancel={redo ? () => setRedo(false) : undefined}
+        onDone={() => {
+          setRedo(false);
+          setTab('oggi');
+        }}
+      />
+    );
+
   return (
     <div className="app">
       <main>
@@ -95,7 +114,7 @@ export default function App() {
         {tab === 'corso' && <Course startUnit={(u) => start('new', u)} />}
         {tab === 'ai' && <Ai startDrill={(t) => start('weak', undefined, t)} />}
         {tab === 'progressi' && <Stats start={(k) => start(k)} trainIds={(ids) => start('weak', undefined, undefined, ids)} />}
-        {tab === 'ustawienia' && <SettingsView openAdmin={() => setTab('admin')} />}
+        {tab === 'ustawienia' && <SettingsView openAdmin={() => setTab('admin')} editProfile={() => setRedo(true)} />}
         {tab === 'admin' && <Admin onClose={() => setTab('ustawienia')} />}
         </Suspense>
       </main>

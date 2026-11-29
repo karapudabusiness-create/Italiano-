@@ -3,6 +3,7 @@ import { dayKey, emptyDay, streak, totalSec, type ActivityKind } from '../engine
 import type { SessionKind } from '../engine/session';
 import { updateProgress, useApp } from '../lib/store';
 import { defaultWeeklyGoals, weeklyStats } from '../engine/stats';
+import { STAGES, knowsSpanish } from '../engine/profile';
 
 interface Props {
   start: (k: SessionKind) => void;
@@ -80,7 +81,7 @@ export function Today({ start, openAi }: Props) {
         <section className="card accent">
           <p className="eyebrow">Na początek</p>
           <p>
-            <b>Test na start, ok. 5 minut.</b> Dzięki hiszpańskiemu sporo już rozumiesz. Test sprawdzi po kilka słów z każdej lekcji, a to, co znasz, przeniesie do szybkich powtórek zamiast uczyć od zera.
+            <b>Test na start, ok. 5 minut.</b> {knowsSpanish(progress.profile) ? 'Dzięki hiszpańskiemu sporo już rozumiesz. ' : 'Skoro trochę już umiesz, nie zaczynaj od zera. '}Test sprawdzi po kilka słów z każdej lekcji, a to, co znasz, przeniesie do szybkich powtórek zamiast uczyć od zera.
           </p>
           <div className="row">
             <button className="btn primary" onClick={() => start('placement')}>
@@ -133,10 +134,13 @@ export function Today({ start, openAi }: Props) {
         <p className="small muted">Dziś możesz wprowadzić {pace.quota} nowych kart. Limit przelicza się po każdej odpowiedzi.</p>
       </section>
 
+      <PlanCard />
+
+      {(!progress.profile || progress.profile.hasDeadline) && (
       <section className="card trip">
         <div className="trip-head">
           <div>
-            <p className="eyebrow">Do wyjazdu</p>
+            <p className="eyebrow">{progress.profile ? `Do celu: ${STAGES.find((x) => x.id === progress.profile!.stage)?.label ?? 'termin'}` : 'Do celu'}</p>
             <p className="trip-days">{pace.daysLeft} dni</p>
           </div>
           <p className="small muted">cel na {target}: {progress.settings.targetKnown} opanowanych kart</p>
@@ -156,7 +160,33 @@ export function Today({ start, openAi }: Props) {
           )}
         </p>
       </section>
+      )}
     </div>
+  );
+}
+
+function PlanCard() {
+  const plan = useApp((s) => s.progress.plan);
+  const name = useApp((s) => s.progress.profile?.name);
+  if (!plan) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const next = plan.milestones.find((m) => m.by >= today) ?? plan.milestones.at(-1);
+  const fmt = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
+  return (
+    <section className="card">
+      <p className="eyebrow">Twój program{name ? `, ${name}` : ''}</p>
+      <p>{plan.summary}</p>
+      {plan.milestones.length > 0 && (
+        <ol className="milestones">
+          {plan.milestones.map((m) => (
+            <li key={m.by + m.title} className={m === next ? 'next' : m.by < today ? 'past' : ''}>
+              <span>{fmt(m.by)}</span>
+              {m.title}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 

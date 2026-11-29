@@ -1,9 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
+import { seedProfile } from './profile';
 
 // Chmura i AI nie są potrzebne: testy sprawdzają tryb lokalny (bez logowania).
 test.beforeEach(async ({ page }) => {
   await page.route(/supabase\.co/, (r) => r.abort());
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await seedProfile(page);
 });
 
 /** Ekran startowy: test sprawdza tryb bez konta */

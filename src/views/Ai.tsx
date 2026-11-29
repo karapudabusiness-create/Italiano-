@@ -345,7 +345,7 @@ function Writing() {
     try {
       const t = await askJson<{ task_pl?: string; example_start?: string }>(
         learnerContext(course.cards, course.unitTitles),
-        'Wymyśl jedno krótkie zadanie pisemne (3–5 zdań po włosku) dopasowane do przerobionych tematów i życia ucznia (wyjazd do Włoch, studia, sport). JSON: {"task_pl":"polecenie po polsku","example_start":"przykładowy początek po włosku, 3–6 słów"}',
+        'Wymyśl jedno krótkie zadanie pisemne (3–5 zdań po włosku) dopasowane do przerobionych tematów oraz celu i sytuacji ucznia opisanych wyżej. JSON: {"task_pl":"polecenie po polsku","example_start":"przykładowy początek po włosku, 3–6 słów"}',
         { tier: 'quick', maxTokens: 700 },
       );
       if (!t?.task_pl?.trim()) throw new Error('AI nie podało zadania. Spróbuj ponownie.');

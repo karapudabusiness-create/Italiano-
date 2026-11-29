@@ -10,7 +10,8 @@ import { PERSONS } from '../content/course';
 import { activity, getState, recordAnswer, resetActivity, updateProgress, updateToday, useApp } from '../lib/store';
 import { useCourse } from '../lib/useCourse';
 import { speak, listen, sttSupported, ttsSupported } from '../lib/speech';
-import { aiAvailable, ask, askJson, learnerContext } from '../lib/ai';
+import { aiAvailable, ask, askJson, langHint, learnerContext, learnerLine } from '../lib/ai';
+import { knowsSpanish } from '../engine/profile';
 import type { ActivityKind } from '../engine/progress';
 import { Note } from '../components/Note';
 import { TEMP_CARDS } from './aiTasks';
@@ -41,7 +42,8 @@ export interface Answer extends CheckResult {
 
 export function SessionView({ kind, unitId, presetTasks, weakIds, onClose }: Props) {
   const course = useCourse();
-  const caps = useMemo(() => ({ tts: ttsSupported() }), []);
+  const focus = useApp((s) => s.progress.profile?.focus);
+  const caps = useMemo(() => ({ tts: ttsSupported(), focus }), [focus]);
   const rate = useApp((s) => s.progress.settings.ttsRate);
   const [queue, setQueue] = useState<Task[] | null>(null);
   const [idx, setIdx] = useState(0);
@@ -617,7 +619,7 @@ function Feedback({ a, card, rate, unitTitles, cards }: { a: Answer; card: Card;
     try {
       const t = await ask(
         learnerContext(cards, unitTitles),
-        `Uczeń odpowiedział "${a.given || '(brak odpowiedzi)'}", a poprawnie jest "${a.expected}". Kontekst karty: włoskie "${card.it}" = polskie "${card.pl}" (hiszp. "${card.es}")${card.exIt ? `, przykład: "${card.exIt}"` : ''}. Wyjaśnij w 2–4 zdaniach po polsku, na czym polega błąd i jak go zapamiętać. Jeśli to wpływ hiszpańskiego, porównaj. Bez wstępów.`,
+        `Uczeń odpowiedział "${a.given || '(brak odpowiedzi)'}", a poprawnie jest "${a.expected}". Kontekst karty: włoskie "${card.it}" = polskie "${card.pl}"${knowsSpanish(getState().progress.profile) && card.es ? ` (hiszp. "${card.es}")` : ''}${card.exIt ? `, przykład: "${card.exIt}"` : ''}. Wyjaśnij w 2–4 zdaniach po polsku, na czym polega błąd i jak go zapamiętać. ${langHint()} Bez wstępów.`,
         { tier: 'quick', maxTokens: 350 },
       );
       setWhy(t);
@@ -773,7 +775,7 @@ function SentenceEx(p: ExProps) {
     setPhase('checking');
     try {
       const r = await askJson<{ ok: boolean; corrected: string; explain: string; tags: string[] }>(
-        'Jesteś nauczycielem włoskiego. Uczeń: Polak znający hiszpański (B1+). Oceniasz tłumaczenie zdania.',
+        `Jesteś nauczycielem włoskiego. ${learnerLine()} Oceniasz tłumaczenie zdania.`,
         `Zdanie po polsku: "${card.exPl}"\nWzorcowe tłumaczenie: "${card.exIt}"\nTłumaczenie ucznia: "${val}"\n\nUznaj za poprawne (ok=true), jeśli oddaje sens i jest gramatycznie poprawne po włosku, nawet gdy różni się od wzoru. Drobne braki akcentów to wciąż ok, ale wspomnij o nich. JSON: {"ok":true/false,"corrected":"najbliższa poprawna wersja zdania ucznia","explain":"po polsku, 1–2 zdania; pusty gdy wszystko dobrze","tags":["z listy: ${Object.keys(TAG_LABEL).join(', ')}"]}`,
         { tier: 'quick', maxTokens: 400 },
       );

@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { emptyProgress, mergeProgress } from './progress';
+import { applyProfile, fallbackPlan, knowsSpanish, profileStepValid, sanitizePlan, unitsForProfile, type LearnerProfile } from './profile';
+import { pickMode } from './session';
+import { UNITS } from '../content/course';
+import { buildCatalog } from './catalog';
+
+const prof = (over: Partial<LearnerProfile> = {}): LearnerProfile => ({
+  v: 1,
+  at: 1000,
+  name: 'Ola',
+  goals: ['Praca'],
+  description: 'Chcę rozmawiać z klientami z Mediolanu.',
+  hasDeadline: true,
+  stage: 'b1',
+  deadline: '2027-09-01',
+  level: 'a0',
+  languages: [{ lang: 'Angielski', level: 'B2' }],
+  minutes: 30,
+  focus: ['speak', 'listen'],
+  ...over,
+});
+
+describe('profil ucznia', () => {
+  it('odpowiedzi ustawiają cel, termin i tempo', () => {
+    const p = emptyProgress();
+    applyProfile(p, prof(), null);
+    expect(p.settings.goalMin).toBe(30);
+    expect(p.settings.targetDate).toBe('2027-09-01');
+    expect(p.settings.targetKnown).toBe(1600);
+    expect(p.settings.showEsHint).toBe(false);
+    expect(p.placementDone).toBe(true); // od zera: bez testu na start
+  });
+
+  it('bez terminu cel jest rok do przodu, a test na start czeka na osobę, która coś umie', () => {
+    const p = emptyProgress();
+    applyProfile(p, prof({ hasDeadline: false, stage: undefined, deadline: undefined, level: 'a1' }), null, new Date('2026-12-01T12:00:00'));
+    expect(p.settings.targetDate).toBe('2027-12-01');
+    expect(p.placementDone).toBeFalsy();
+  });
+
+  it('bez hiszpańskiego kurs pomija mosty i fałszywych przyjaciół', () => {
+    const withEs = buildCatalog(unitsForProfile(UNITS, prof({ languages: [{ lang: 'Hiszpański', level: 'B1' }] })));
+    const noEs = buildCatalog(unitsForProfile(UNITS, prof()));
+    expect([...withEs.cards.values()].some((c) => c.kind === 'tr' || c.kind === 'ff')).toBe(true);
+    expect([...noEs.cards.values()].some((c) => c.kind === 'tr' || c.kind === 'ff')).toBe(false);
+    expect(knowsSpanish(undefined)).toBe(true); // dotychczasowi użytkownicy bez formularza
+  });
+
+  it('priorytet zwiększa udział jego ćwiczeń', () => {
+    const card = [...buildCatalog(UNITS).cards.values()].find((c) => c.kind === 'v' && c.exIt && c.exPl)!;
+    const st = { stage: 4, due: 0, last: 1, reps: 5, lapses: 0, stability: 10, difficulty: 5 } as never;
+    const count = (focus?: LearnerProfile['focus']) => {
+      let n = 0;
+      let seed = 1;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      for (let k = 0; k < 2000; k++) if (pickMode(card, st, { tts: true, focus }, rnd) === 'speak') n++;
+      return n;
+    };
+    expect(count(['speak'])).toBeGreaterThan(count() * 1.5);
+  });
+
+  it('walidacja kroków formularza', () => {
+    expect(profileStepValid('name', { name: '  ' })).toBe(false);
+    expect(profileStepValid('description', { description: 'krótko' })).toBe(false);
+    expect(profileStepValid('languages', {})).toBe(false);
+    expect(profileStepValid('languages', { languages: [] })).toBe(true);
+    expect(profileStepValid('languages', { languages: [{ lang: 'Angielski', level: '' }] })).toBe(false);
+    expect(profileStepValid('focus', { focus: ['speak', 'listen', 'read'] })).toBe(false);
+    expect(profileStepValid('stage', { stage: 'a2', deadline: '2000-01-01' })).toBe(false);
+  });
+
+  it('plan od AI jest sprawdzany, a przy błędnych danych zostaje plan zapasowy', () => {
+    const ok = sanitizePlan({ summary: 'S', note: 'N', milestones: [{ title: 'B', by: '2027-05-01' }, { title: 'A', by: '2027-02-01' }, { title: 'x', by: 'kiedyś' }], scenarios: ['bar', 3 as never] }, prof());
+    expect(ok.milestones.map((m) => m.title)).toEqual(['A', 'B']);
+    expect(ok.scenarios).toEqual(['bar']);
+    expect(sanitizePlan({ summary: '' }, prof()).fallback).toBe(true);
+    expect(fallbackPlan(prof()).milestones[0].by).toBe('2027-09-01');
+  });
+
+  it('scalanie: wygrywa nowszy profil razem z jego ustawieniami', () => {
+    const a = emptyProgress(1);
+    applyProfile(a, prof({ at: 5000 }), null);
+    a.updatedAt = 10;
+    const b = emptyProgress(2); // świeże urządzenie: nowszy dokument, ale bez profilu
+    b.updatedAt = 99;
+    const m = mergeProgress(a, b);
+    expect(m.profile?.name).toBe('Ola');
+    expect(m.settings.goalMin).toBe(30);
+  });
+});

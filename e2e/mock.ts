@@ -1,9 +1,11 @@
 import type { Page, Route } from '@playwright/test';
+import { seedProfile } from './profile';
 
 const REF = 'xtewtkgmxtonopjjoqgq';
 
 /** Udawane zalogowanie i backend: odpowiedzi AI wybiera funkcja reply na podstawie treści zapytania */
-export async function mockBackend(page: Page, reply: (body: { stream?: boolean; messages: { content: string }[]; system?: string }) => unknown) {
+export async function mockBackend(page: Page, reply: (body: { stream?: boolean; messages: { content: string }[]; system?: string }) => unknown, opts: { profile?: boolean } = {}) {
+  if (opts.profile !== false) await seedProfile(page);
   await page.addInitScript((ref) => {
     // @ts-expect-error test
     delete window.webkitSpeechRecognition;

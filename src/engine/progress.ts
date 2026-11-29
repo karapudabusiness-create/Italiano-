@@ -1,6 +1,7 @@
 import type { ErrorTag } from './check';
 import type { CardState } from './srs';
 import type { Unit } from '../content/types';
+import type { LearnerProfile, LearningPlan } from './profile';
 
 export type ActivityKind = 'rev' | 'new' | 'ai' | 'quick';
 
@@ -18,7 +19,7 @@ export interface DayLog {
 export interface Settings {
   goalMin: number; // dzienny cel w minutach
   targetDate: string; // YYYY-MM-DD
-  targetKnown: number; // ile kart opanowanych na dzień wyjazdu
+  targetKnown: number; // ile kart opanowanych na termin celu
   ttsRate: number;
   showEsHint: boolean;
   voice: 'cloud' | 'device';
@@ -61,6 +62,10 @@ export interface Progress {
   placementDone?: boolean;
   /** zeszyt błędów: ostatnie pomyłki */
   mistakes?: Mistake[];
+  /** odpowiedzi z formularza startowego; brak = formularz jeszcze nie wypełniony */
+  profile?: LearnerProfile;
+  /** program nauki ułożony na podstawie formularza */
+  plan?: LearningPlan;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -152,6 +157,10 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     tests,
     aiUnits: [...units.values()],
     placementDone: a.placementDone || b.placementDone,
+    // profil i plan wygrywają według czasu wypełnienia, nie czasu ostatniej zmiany dokumentu
+    profile: (a.profile?.at ?? 0) >= (b.profile?.at ?? 0) ? a.profile ?? b.profile : b.profile,
+    plan: (a.plan?.at ?? 0) >= (b.plan?.at ?? 0) ? a.plan ?? b.plan : b.plan,
+    settings: (a.profile?.at ?? 0) !== (b.profile?.at ?? 0) ? ((a.profile?.at ?? 0) > (b.profile?.at ?? 0) ? a.settings : b.settings) : newer.settings,
     mistakes: [...(older.mistakes ?? []), ...(newer.mistakes ?? [])]
       .filter((m, i, arr) => arr.findIndex((x) => x.at === m.at && x.id === m.id) === i)
       .sort((x, y) => x.at - y.at)

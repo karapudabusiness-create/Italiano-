@@ -1,6 +1,8 @@
 import type { RoadmapTopic, Unit, VocabRow, ConjEntry, GramRow } from '../content/types';
 import { splitArticle } from '../engine/catalog';
 import { askJson, learnerContext } from '../lib/ai';
+import { getState } from '../lib/store';
+import { knowsSpanish } from '../engine/profile';
 import { updateProgress } from '../lib/store';
 import type { CourseView } from '../lib/useCourse';
 import type { ErrorTag } from '../engine/check';
@@ -27,7 +29,7 @@ export async function generateUnit(topic: RoadmapTopic, course: CourseView) {
     `Temat: ${topic.title} (${topic.level}). Zakres: ${topic.brief}
 
 Zwróć JSON:
-{"title":"tytuł po włosku","sub":"krótki opis po polsku","note":"wyjaśnienie gramatyki po polsku, 6–12 krótkich linijek oddzielonych \\n, z przykładami po włosku i porównaniem z hiszpańskim tam, gdzie pomaga; ważne słowa w **pogrubieniu**","items":[{"it":"słowo lub zwrot po włosku (rzeczowniki z rodzajnikiem)","pl":"znaczenie po polsku","es":"odpowiednik hiszpański","ex":"krótkie naturalne zdanie przykładowe po włosku zawierające dokładnie to słowo/zwrot","ex_pl":"tłumaczenie zdania"}],"conj":[{"v":"bezokolicznik","pl":"znaczenie","es":"hiszp.","tense":"nazwa czasu, np. presente / passato prossimo","forms":["io…","tu…","lui/lei…","noi…","voi…","loro…"]}],"gram":[{"sentence":"zdanie po włosku z jedną luką ___","answer":"brakujący element","options":["4 opcje razem z poprawną; błędne odpowiedzi to typowe pomyłki, także hiszpańskie formy"],"pl":"tłumaczenie zdania","why":"krótka reguła po polsku"}]}
+{"title":"tytuł po włosku","sub":"krótki opis po polsku","note":"wyjaśnienie gramatyki po polsku, 6–12 krótkich linijek oddzielonych \\n, z przykładami po włosku i porównaniem ${knowsSpanish(getState().progress.profile) ? 'z hiszpańskim' : 'z polskim'} tam, gdzie pomaga; ważne słowa w **pogrubieniu**","items":[{"it":"słowo lub zwrot po włosku (rzeczowniki z rodzajnikiem)","pl":"znaczenie po polsku","es":"odpowiednik hiszpański","ex":"krótkie naturalne zdanie przykładowe po włosku zawierające dokładnie to słowo/zwrot","ex_pl":"tłumaczenie zdania"}],"conj":[{"v":"bezokolicznik","pl":"znaczenie","es":"hiszp.","tense":"nazwa czasu, np. presente / passato prossimo","forms":["io…","tu…","lui/lei…","noi…","voi…","loro…"]}],"gram":[{"sentence":"zdanie po włosku z jedną luką ___","answer":"brakujący element","options":["4 opcje razem z poprawną; błędne odpowiedzi to typowe pomyłki${knowsSpanish(getState().progress.profile) ? ', także hiszpańskie formy' : ''}"],"pl":"tłumaczenie zdania","why":"krótka reguła po polsku"}]}
 
 Zasady: 22–26 pozycji w items, najczęściej używane i praktyczne, bez powtórzeń tego, co uczeń już zna. Zdania przykładowe 4–9 słów, poziom ${topic.level}. "conj" 0–3 czasowniki, tylko gdy temat dotyczy odmiany; formy pełne (np. "sono andato/a" zapisz jako "sono andato"). Poprawna włoska ortografia z akcentami. "gram": 6–8 ćwiczeń na gramatykę tego tematu (luka ___ dokładnie raz).`,
     { tier: 'default', maxTokens: 5000 },

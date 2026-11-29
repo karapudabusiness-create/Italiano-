@@ -8,9 +8,10 @@ import { LoginForm } from '../components/LoginForm';
 import { useIsAdmin } from '../lib/admin';
 import { deleteAccount } from '../lib/account';
 import { defaultWeeklyGoals } from '../engine/stats';
+import { FOCUS, LEVELS, STAGES, knowsSpanish, langLine } from '../engine/profile';
 
 /** Zakładka Ustawienia: konto, przypomnienia, cele i głos, kopia zapasowa */
-export function SettingsView({ openAdmin }: { openAdmin: () => void }) {
+export function SettingsView({ openAdmin, editProfile }: { openAdmin: () => void; editProfile: () => void }) {
   const isAdmin = useIsAdmin();
   return (
     <div className="view">
@@ -21,6 +22,7 @@ export function SettingsView({ openAdmin }: { openAdmin: () => void }) {
         </div>
       </header>
       <Account />
+      <ProfileCard edit={editProfile} />
       {isAdmin && (
         <section className="card accent">
           <p className="eyebrow">Administrator</p>
@@ -37,6 +39,36 @@ export function SettingsView({ openAdmin }: { openAdmin: () => void }) {
       <DeleteAccount />
       <p className="small muted version">Wersja z {__BUILD__} UTC</p>
     </div>
+  );
+}
+
+function ProfileCard({ edit }: { edit: () => void }) {
+  const prof = useApp((s) => s.progress.profile);
+  const plan = useApp((s) => s.progress.plan);
+  if (!prof) return null;
+  const stage = STAGES.find((x) => x.id === prof.stage);
+  const level = LEVELS.find((x) => x.id === prof.level);
+  return (
+    <section className="card">
+      <p className="eyebrow">Twój program nauki</p>
+      {plan?.summary && <p>{plan.summary}</p>}
+      <dl className="profile-dl small">
+        <dt>Cel</dt>
+        <dd>{prof.goals.join(', ')}</dd>
+        <dt>Termin</dt>
+        <dd>{prof.hasDeadline && stage && prof.deadline ? `${stage.label} (${stage.badge}) do ${new Date(prof.deadline + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'bez terminu'}</dd>
+        <dt>Start</dt>
+        <dd>{level ? `${level.label} (${level.badge})` : '—'}</dd>
+        <dt>Języki</dt>
+        <dd>{langLine(prof)}</dd>
+        <dt>Dziennie</dt>
+        <dd>{prof.minutes} min · {prof.focus.map((f) => FOCUS.find((x) => x.id === f)?.label.toLowerCase()).join(', ')}</dd>
+      </dl>
+      <button className="btn" onClick={edit}>
+        Zmień odpowiedzi i ułóż program od nowa
+      </button>
+      <p className="small muted">Postępy zostają. Zmienią się tempo, cele i tematy rozmów.</p>
+    </section>
   );
 }
 
@@ -151,6 +183,7 @@ function Reminders() {
 
 function Settings() {
   const s = useApp((st) => st.progress.settings);
+  const spanish = useApp((st) => knowsSpanish(st.progress.profile));
   const set = (patch: Partial<typeof s>) =>
     updateProgress((p) => {
       p.settings = { ...p.settings, ...patch };
@@ -179,11 +212,11 @@ function Settings() {
             <input type="number" inputMode="numeric" min={10} max={500} step={5} value={weekly.newCards} onChange={(e) => setWeekly({ newCards: Math.max(10, Number(e.target.value) || 90) })} />
           </label>
           <label className="fld wide">
-            <span>Data wyjazdu</span>
+            <span>Termin celu</span>
             <input type="date" value={s.targetDate} onChange={(e) => e.target.value && set({ targetDate: e.target.value })} />
           </label>
           <label className="fld wide">
-            <span>Cel na dzień wyjazdu: opanowane karty</span>
+            <span>Cel na termin: opanowane karty</span>
             <input type="number" inputMode="numeric" min={100} max={5000} step={50} value={s.targetKnown} onChange={(e) => set({ targetKnown: Math.max(100, Number(e.target.value) || 900) })} />
           </label>
         </div>
@@ -207,10 +240,10 @@ function Settings() {
         <button className="btn small ghost" onClick={() => speak('Buongiorno! Vorrei un cappuccino, per favore.', s.ttsRate)}>
           ▶ Posłuchaj próbki
         </button>
-        <label className="field check">
+        {spanish && <label className="field check">
           <input type="checkbox" checked={s.showEsHint} onChange={(e) => set({ showEsHint: e.target.checked })} />
           <span>Pokazuj hiszpańskie odpowiedniki przy nowych słowach</span>
-        </label>
+        </label>}
       </section>
     </>
   );

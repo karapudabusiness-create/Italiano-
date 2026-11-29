@@ -4,6 +4,7 @@ import type { Unit } from '../content/types';
 import { buildCatalog, type Card } from '../engine/catalog';
 import { unlockedUnits } from '../engine/session';
 import { useApp } from './store';
+import { unitsForProfile } from '../engine/profile';
 
 export interface CourseView {
   units: Unit[];
@@ -16,7 +17,9 @@ export interface CourseView {
 export function useCourse(): CourseView {
   const aiUnits = useApp((s) => s.progress.aiUnits);
   const P = useApp((s) => s.progress.cards);
-  const units = useMemo(() => [...UNITS, ...aiUnits], [aiUnits]);
+  const profile = useApp((s) => s.progress.profile);
+  // bez hiszpańskiego kurs pomija mosty ES→IT i fałszywych przyjaciół
+  const units = useMemo(() => unitsForProfile([...UNITS, ...aiUnits], profile), [aiUnits, profile]);
   const { cards, order: all } = useMemo(() => buildCatalog(units), [units]);
   const unlocked = useMemo(() => {
     // jednostka „Z rozmów” jest zawsze dostępna, reszta odblokowuje się po kolei

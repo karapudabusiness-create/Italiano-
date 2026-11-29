@@ -16,6 +16,8 @@ export interface AppState {
   session: Session | null;
   /** czy już wiemy, czy użytkownik jest zalogowany (żeby nie mignął ekran logowania) */
   authReady: boolean;
+  /** czy pobrano już dane z chmury dla zalogowanego użytkownika (formularz startowy czeka na to) */
+  pulled: boolean;
   sync: 'offline' | 'syncing' | 'ok' | 'error' | 'local';
   syncError?: string;
 }
@@ -42,6 +44,7 @@ let state: AppState = {
   logs: load<Record<string, DayLog>>(LS_L, {}),
   session: null,
   authReady: !supabase,
+  pulled: false,
   sync: supabase ? 'offline' : 'local',
 };
 
@@ -212,11 +215,11 @@ export async function pullCloud() {
       logs[k] = merged;
     }
     for (const k of Object.keys(logs)) if (!(days ?? []).some((r) => r.day === k)) dirtyDays.add(k);
-    set({ progress, logs, sync: 'ok' });
+    set({ progress, logs, sync: 'ok', pulled: true });
     persistLocal();
     if (progressDirty || dirtyDays.size) await pushCloud();
   } catch (e) {
-    set({ sync: 'error', syncError: e instanceof Error ? e.message : String(e) });
+    set({ sync: 'error', syncError: e instanceof Error ? e.message : String(e), pulled: true });
   }
 }
 
@@ -227,8 +230,9 @@ export async function initAuth() {
   if (data.session) void pullCloud();
   supabase.auth.onAuthStateChange((_ev, session) => {
     const was = state.session?.user.id;
-    set({ session, sync: session ? state.sync : 'offline' });
-    if (session && session.user.id !== was) void pullCloud();
+    const changed = !!session && session.user.id !== was;
+    set({ session, sync: session ? state.sync : 'offline', ...(changed ? { pulled: false } : {}) });
+    if (changed) void pullCloud();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void pushCloud();

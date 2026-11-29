@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { getState, updateToday } from './store';
 import type { Card } from '../engine/catalog';
+import { knowsSpanish, langLine } from '../engine/profile';
 
 export interface Msg {
   role: 'user' | 'assistant';
@@ -62,21 +63,42 @@ export async function askJson<T>(system: string, messages: Msg[] | string, opts:
   }
 }
 
+/** Jedno zdanie o uczniu do krótkich promptów (ocena, poprawki) */
+export function learnerLine() {
+  const prof = getState().progress.profile;
+  if (!prof) return 'Uczeń: Polak uczący się włoskiego.';
+  const langs = prof.languages.length ? `, zna: ${langLine(prof)}` : '';
+  return `Uczeń: ${prof.name}, Polak${langs}.`;
+}
+
+/** Wskazówka o porównaniach z innymi językami ucznia */
+export function langHint() {
+  const prof = getState().progress.profile;
+  if (knowsSpanish(prof)) return 'Gdy błąd wynika z hiszpańskiego, powiedz to wprost i pokaż różnicę.';
+  if (prof?.languages.length) return `Gdy to pomaga, porównuj z językami, które uczeń zna (${langLine(prof)}).`;
+  return 'Porównuj z polskim, gdy to pomaga.';
+}
+
 /** Kontekst ucznia dołączany do każdego promptu, żeby AI trzymało się jego poziomu i znanych słów */
 export function learnerContext(cards: Map<string, Card>, unitTitles: string[]) {
-  const st = getState().progress.cards;
+  const { progress } = getState();
+  const st = progress.cards;
+  const prof = progress.profile;
   const seen = [...cards.values()].filter((c) => st[c.id] && c.kind === 'v');
   const known = seen
     .sort((a, b) => (st[b.id].stage - st[a.id].stage))
     .slice(0, 120)
     .map((c) => c.it)
     .join(', ');
-  const days = Math.max(1, Math.round((Date.now() - getState().progress.createdAt) / 86_400_000));
+  const days = Math.max(1, Math.round((Date.now() - progress.createdAt) / 86_400_000));
   return [
-    'UCZEŃ: Polak (Antoni), zna hiszpański na poziomie B1+/B2, uczy się włoskiego od ' + days + ' dni.',
-    'Cel: solidne A2 przed wyjazdem do Włoch w lutym, potem kontynuacja do B1/B2.',
+    learnerLine() + ' Uczy się włoskiego od ' + days + ' dni.',
+    prof ? 'O uczniu i jego celu: ' + (progress.plan?.note || prof.description) : '',
+    prof?.goals.length ? 'Po co się uczy: ' + prof.goals.join(', ') + '.' : '',
     'Przerobione tematy: ' + (unitTitles.join('; ') || 'dopiero zaczyna') + '.',
     'Znane słowa i zwroty (używaj ich, dokładaj nowe oszczędnie): ' + (known || 'brak') + '.',
-    'Wyjaśnienia pisz po polsku, krótko. Gdy błąd wynika z hiszpańskiego, powiedz to wprost i pokaż różnicę.',
-  ].join('\n');
+    'Wyjaśnienia pisz po polsku, krótko. ' + langHint(),
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
