@@ -79,6 +79,12 @@ export default function App() {
   // formularz zostaje na ekranie od ułożenia profilu aż do „Zaczynamy” na ekranie z gotowym programem
   const [onboarding, setOnboarding] = useState(false);
 
+  // otwarta sesja zakrywa cały ekran: strona pod spodem nie przewija się (i nie pokazuje paska przewijania)
+  useEffect(() => {
+    document.documentElement.classList.toggle('locked', !!active);
+    return () => document.documentElement.classList.remove('locked');
+  }, [active]);
+
   const start = (kind: SessionKind, unitId?: string, tasks?: Task[], weakIds?: string[]) => setActive({ kind, unitId, tasks, weakIds, key: Date.now() });
 
   // 1) ekran ładowania (logo + nazwa), 2) logowanie, jeśli trzeba, 3) aplikacja
