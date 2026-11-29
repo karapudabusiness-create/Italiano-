@@ -43,3 +43,14 @@ test('usunięcie konta: anulowanie nic nie robi', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Usuń konto', exact: true })).toBeVisible();
   expect(called).toBe(false);
 });
+
+test('przycisk „Wyloguj się” stoi tuż przed usunięciem konta', async ({ page }) => {
+  await mockBackend(page, () => ({}));
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Ustawienia', exact: true }).click();
+  const out = page.getByRole('button', { name: 'Wyloguj się' });
+  await expect(out).toBeVisible();
+  const del = page.getByRole('button', { name: /Usuń konto/ }).first();
+  const [a, b] = [(await out.boundingBox())!, (await del.boundingBox())!];
+  expect(a.y).toBeLessThan(b.y);
+});
