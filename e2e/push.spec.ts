@@ -14,6 +14,9 @@ test('okienko przypomnień po zalogowaniu: blokuje tło, „Nie teraz” chowa j
     }
   });
   await page.goto('./');
+  // przeglądarka bez obsługi powiadomień (np. część środowisk CI) nie pokazuje okienka — tak samo jak telefon bez push
+  const supported = await page.evaluate(() => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && Notification.permission !== 'denied');
+  test.skip(!supported, 'brak obsługi powiadomień w tej przeglądarce');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Włączyć przypomnienia?' })).toBeVisible();
   for (const t of ['Rano', 'W ciągu dnia', 'Po południu', 'Wieczorem']) await expect(dialog.getByText(t, { exact: true })).toBeVisible();
