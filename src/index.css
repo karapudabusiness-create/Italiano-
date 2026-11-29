@@ -508,3 +508,11 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 .limits p { margin: 0; }
 .limit-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 42px; align-items: center; gap: 10px; }
 .limit-row b { text-align: right; }
+/* zgoda na politykę prywatności */
+.consent { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 24px); background: var(--bg); box-sizing: border-box; }
+.consent-box { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 12px; }
+.consent-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.45; }
+.consent-link { font-weight: 600; color: var(--blue); }
+.consent-check { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface); font-size: 15px; line-height: 1.4; cursor: pointer; }
+.consent-check input { width: 22px; height: 22px; flex-shrink: 0; margin: 0; accent-color: var(--blue); }
+.consent-btn { min-height: 52px; font-size: 17px; }

@@ -41,7 +41,12 @@ export function SettingsView({ openAdmin, editProfile }: { openAdmin: () => void
       <ElevenVoices />
       <Backup />
       <DeleteAccount />
-      <p className="small muted version">Wersja z {__BUILD__} UTC</p>
+      <p className="small muted version">
+        <a href="/polityka-prywatnosci.html" target="_blank" rel="noreferrer">
+          Polityka prywatności
+        </a>{' '}
+        · Wersja z {__BUILD__} UTC
+      </p>
     </div>
   );
 }

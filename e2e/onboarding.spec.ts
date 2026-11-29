@@ -29,6 +29,13 @@ test('formularz startowy: pytania po kolei, plan od AI, potem panel nauki', asyn
     { profile: false },
   );
   await page.goto('./');
+  // najpierw zgoda na politykę prywatności
+  await expect(page.getByRole('heading', { name: 'Zanim zaczniemy' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Przeczytaj pełną politykę prywatności' })).toHaveAttribute('href', '/polityka-prywatnosci.html');
+  const accept = page.getByRole('button', { name: 'Akceptuję i przechodzę dalej' });
+  await expect(accept).toBeDisabled();
+  await page.getByLabel(/Akceptuję politykę prywatności i potwierdzam, że mam ukończone 16 lat/).check();
+  await accept.click();
   const next = page.getByRole('button', { name: 'Dalej' });
 
   await expect(page.getByText('Pytanie 1 z 8')).toBeVisible();
@@ -91,6 +98,7 @@ test('formularz startowy: pytania po kolei, plan od AI, potem panel nauki', asyn
   expect(saved.settings.goalMin).toBe(30);
   expect(saved.settings.targetDate).toBe('2027-09-01');
   expect(saved.profile.focus).toEqual(['speak', 'listen']);
+  expect(saved.consent.version).toBe('2026-11-29');
 
   // kurs według programu ułożonego przez AI: tematy pod ucznia w wyznaczonej kolejności
   await page.getByRole('button', { name: 'Kurs' }).click();
@@ -110,4 +118,12 @@ test('formularz startowy: pytania po kolei, plan od AI, potem panel nauki', asyn
   await page.getByRole('button', { name: 'Zamknij formularz' }).click();
   await expect(page.getByRole('heading', { name: 'Impostazioni' })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('polityka prywatności otwiera się jako osobna strona z powrotem do aplikacji', async ({ page }) => {
+  await page.goto('./polityka-prywatnosci.html');
+  await expect(page.getByRole('heading', { name: 'Polityka prywatności' })).toBeVisible();
+  await expect(page.getByText('karapuda.business@gmail.com').first()).toBeVisible();
+  await expect(page.getByText(/ukończyły 16 lat/)).toBeVisible();
+  await expect(page.getByRole('link', { name: '← Wróć do aplikacji' }).first()).toHaveAttribute('href', '/');
 });

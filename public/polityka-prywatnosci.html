@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#1d4fa0" />
+<title>Polityka prywatności · Parliamo</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+<style>
+  :root { color-scheme: light dark; --ink: #14213a; --muted: #5d6679; --bg: #f7f6f1; --line: #e3e1d8; --blue: #1d4fa0; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #eef0f5; --muted: #a9b0c0; --bg: #10172a; --line: #2a3350; --blue: #8fb0ff; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 20px) 22px 60px; }
+  a { color: var(--blue); }
+  .back { display: inline-block; margin-bottom: 18px; font-weight: 600; text-decoration: none; }
+  h1 { font: 600 32px/1.2 Georgia, 'Times New Roman', serif; margin: 0 0 6px; }
+  h2 { font-size: 19px; margin: 30px 0 8px; }
+  .meta { color: var(--muted); font-size: 14px; margin: 0 0 22px; }
+  .summary { border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
+  ul { padding-left: 20px; }
+  li { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  .wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="/">← Wróć do aplikacji</a>
+<h1>Polityka prywatności</h1>
+<p class="meta">Aplikacja Parliamo · wersja z 29 listopada 2026 r.</p>
+
+<div class="summary">
+  <p><b>W skrócie:</b> zbieramy tylko to, co jest potrzebne do prowadzenia Twojego kursu włoskiego: adres e-mail do logowania, odpowiedzi z formularza startowego i Twoje postępy. Część danych przekazujemy firmom, które obsługują dla nas bazę danych, hosting, sztuczną inteligencję i wymowę. Nie sprzedajemy danych i nie wyświetlamy reklam. W każdej chwili możesz pobrać kopię swoich danych albo usunąć konto w Ustawieniach.</p>
+</div>
+
+<h2>1. Kto odpowiada za Twoje dane</h2>
+<p>Administratorem danych jest Antoni, twórca aplikacji Parliamo, działający jako osoba prywatna. Kontakt we wszystkich sprawach dotyczących danych: <a href="mailto:karapuda.business@gmail.com">karapuda.business@gmail.com</a>.</p>
+
+<h2>2. Jakie dane zbieramy</h2>
+<ul>
+  <li><b>Dane konta:</b> adres e-mail i sposób logowania (Google albo e-mail z hasłem). Hasło przechowuje dostawca logowania w postaci zaszyfrowanej, my go nie znamy.</li>
+  <li><b>Odpowiedzi z formularza startowego:</b> imię lub pseudonim, cele nauki, Twój opis sytuacji, w których chcesz używać włoskiego, termin i etap, poziom włoskiego, znane języki, czas nauki dziennie i priorytety.</li>
+  <li><b>Postępy w nauce:</b> wyniki ćwiczeń, popełnione błędy, dzienny czas nauki, program kursu i lekcje ułożone dla Ciebie przez AI, przeglądy tygodnia i wyniki egzaminów.</li>
+  <li><b>Treści rozmów z AI:</b> to, co piszesz lub mówisz w ćwiczeniach z AI. Wypowiedzi głosowe są zamieniane na tekst w Twoim telefonie i do nas trafia tylko tekst.</li>
+  <li><b>Zużycie:</b> liczba zapytań do AI i znaków zamienionych na mowę (do dziennych limitów).</li>
+  <li><b>Powiadomienia:</b> jeśli je włączysz, techniczny adres powiadomień Twojego urządzenia i wybrane godziny.</li>
+  <li><b>Statystyki odwiedzin:</b> liczba otwarć aplikacji powiązana z losowym identyfikatorem urządzenia, bez danych pozwalających Cię rozpoznać, oraz anonimowe statystyki Vercel Analytics (kraj, typ urządzenia, źródło wejścia), działające bez plików cookie.</li>
+</ul>
+<p>Nie zbieramy danych o lokalizacji, kontaktów ani nagrań głosu.</p>
+
+<h2>3. Po co i na jakiej podstawie</h2>
+<ul>
+  <li><b>Prowadzenie kursu:</b> konto, zapis postępów w chmurze, dopasowanie programu i ćwiczeń przez AI, wymowa. Podstawa: wykonanie usługi, o którą prosisz (art. 6 ust. 1 lit. b RODO).</li>
+  <li><b>Bezpieczeństwo i limity zużycia</b> oraz <b>anonimowe statystyki</b> pomagające rozwijać aplikację. Podstawa: nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO).</li>
+  <li><b>Powiadomienia przypominające o nauce:</b> tylko gdy je włączysz. Podstawa: Twoja zgoda (art. 6 ust. 1 lit. a RODO), którą możesz wycofać w Ustawieniach.</li>
+</ul>
+
+<h2>4. Komu przekazujemy dane</h2>
+<p>Korzystamy z usług firm, które przetwarzają dane w naszym imieniu i tylko w zakresie potrzebnym do działania aplikacji:</p>
+<div class="wrap">
+<table>
+  <tr><th>Firma</th><th>Do czego</th><th>Jakie dane</th></tr>
+  <tr><td>Supabase Inc.</td><td>baza danych, logowanie, przechowywanie nagrań wymowy</td><td>wszystkie dane konta i nauki</td></tr>
+  <tr><td>Vercel Inc. (USA)</td><td>hosting aplikacji, anonimowe statystyki</td><td>dane techniczne połączenia</td></tr>
+  <tr><td>Anthropic PBC (USA)</td><td>sztuczna inteligencja (Claude): układanie programu, lekcje, ocena odpowiedzi, rozmowy</td><td>Twoje odpowiedzi w ćwiczeniach, opis z formularza, imię, przerobione słownictwo</td></tr>
+  <tr><td>ElevenLabs Inc. oraz Google LLC</td><td>zamiana tekstu ćwiczeń na mowę</td><td>tylko tekst do przeczytania, bez danych o Tobie</td></tr>
+  <tr><td>Google LLC</td><td>logowanie kontem Google (jeśli je wybierzesz)</td><td>adres e-mail</td></tr>
+</table>
+</div>
+<p>Część tych firm ma siedzibę w USA. Przekazanie danych odbywa się na podstawie programu EU-US Data Privacy Framework albo standardowych klauzul umownych zatwierdzonych przez Komisję Europejską. Dostawca AI nie wykorzystuje danych przesyłanych przez aplikację do trenowania swoich modeli.</p>
+
+<h2>5. Jak długo przechowujemy dane</h2>
+<p>Dane konta i nauki przechowujemy do czasu usunięcia konta. Po usunięciu konta w Ustawieniach kasujemy je od razu i bezpowrotnie. Anonimowe statystyki odwiedzin przechowujemy najwyżej 13 miesięcy. Nagrania wymowy słów i zdań z kursu nie zawierają danych o Tobie i mogą być używane ponownie dla innych uczących się.</p>
+
+<h2>6. Twoje prawa</h2>
+<ul>
+  <li><b>Dostęp i przenoszenie danych:</b> kopię swoich danych pobierzesz w Ustawieniach (kopia zapasowa).</li>
+  <li><b>Poprawienie:</b> odpowiedzi z formularza zmienisz w Ustawieniach.</li>
+  <li><b>Usunięcie:</b> przycisk „Usuń konto” na dole Ustawień kasuje konto i wszystkie dane.</li>
+  <li><b>Sprzeciw i ograniczenie przetwarzania</b> oraz <b>wycofanie zgody</b> na powiadomienia w dowolnej chwili.</li>
+  <li><b>Skarga</b> do Prezesa Urzędu Ochrony Danych Osobowych (ul. Stawki 2, 00-193 Warszawa, uodo.gov.pl), jeśli uważasz, że przetwarzamy dane niezgodnie z prawem.</li>
+</ul>
+<p>W sprawie pozostałych praw napisz na <a href="mailto:karapuda.business@gmail.com">karapuda.business@gmail.com</a>. Odpowiemy najpóźniej w ciągu miesiąca.</p>
+
+<h2>7. Wiek</h2>
+<p>Aplikacja jest przeznaczona dla osób, które ukończyły 16 lat. Akceptując politykę, potwierdzasz, że masz co najmniej 16 lat.</p>
+
+<h2>8. Dane w Twoim urządzeniu</h2>
+<p>Aplikacja zapisuje w pamięci przeglądarki Twoje postępy, ustawienia i nagrania wymowy, żeby działała szybko i bez internetu. Nie używamy plików cookie do śledzenia ani reklam.</p>
+
+<h2>9. Zmiany polityki</h2>
+<p>Gdy zmienimy politykę w istotny sposób, aplikacja poprosi Cię o ponowne zapoznanie się z nią i akceptację.</p>
+
+<p><a class="back" href="/">← Wróć do aplikacji</a></p>
+</main>
+</body>
+</html>

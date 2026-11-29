@@ -74,7 +74,7 @@ jobs:
         run: |
           set -a; . ./.env.production; set +a
           U="$VITE_SUPABASE_URL"; K="$VITE_SUPABASE_ANON_KEY"
-          for t in progress day_logs ai_usage; do
+          for t in progress day_logs ai_usage consents; do
             code=$(curl -s -o /tmp/t.json -w "%{http_code}" "$U/rest/v1/$t?select=*&limit=1" -H "apikey: $K")
             echo "tabela $t: HTTP $code $(cat /tmp/t.json)"
             [ "$code" = 200 ] || { echo "::error::Tabela $t niedostępna"; exit 1; }

@@ -16,6 +16,11 @@ export function Welcome({ onSkip }: { onSkip: () => void }) {
           Kontynuuj bez logowania
         </button>
         <p className="small muted center-text">Bez konta postępy zapisują się tylko lokalnie na urządzeniu, a moduły AI są wyłączone.</p>
+        <p className="small muted center-text">
+          <a href="/polityka-prywatnosci.html" target="_blank" rel="noreferrer">
+            Polityka prywatności
+          </a>
+        </p>
       </div>
     </div>
   );

@@ -6,6 +6,8 @@ import { cloudEnabled } from './lib/supabase';
 import { Welcome } from './views/Welcome';
 import { Splash } from './components/Splash';
 import { Onboarding } from './views/Onboarding';
+import { Consent } from './views/Consent';
+import { PRIVACY_VERSION } from './lib/consent';
 import { useCourse } from './lib/useCourse';
 import { useAutoWriteNext } from './views/aiTasks';
 import { aiAvailable } from './lib/ai';
@@ -77,6 +79,7 @@ export default function App() {
   });
 
   const pulled = useApp((s) => s.pulled);
+  const consentVersion = useApp((s) => s.progress.consent?.version);
   const profile = useApp((s) => s.progress.profile);
   const [redo, setRedo] = useState(false);
   // formularz zostaje na ekranie od ułożenia profilu aż do „Zaczynamy” na ekranie z gotowym programem
@@ -113,6 +116,8 @@ export default function App() {
 
   // 4) formularz startowy — dopiero gdy wiadomo, czy użytkownik nie wypełnił go już na innym urządzeniu
   if (cloudEnabled && session && !pulled) return <Splash />;
+  // zgoda na politykę prywatności przed formularzem startowym i całą aplikacją
+  if (consentVersion !== PRIVACY_VERSION) return <Consent />;
   if (!profile || redo || onboarding)
     return (
       <Onboarding

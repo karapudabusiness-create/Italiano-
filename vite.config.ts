@@ -45,6 +45,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: 'index.html',
+        // polityka prywatności to osobna strona, nie widok aplikacji
+        navigateFallbackDenylist: [/^\/polityka-prywatnosci/],
         importScripts: ['push-sw.js'],
         runtimeCaching: [
           {

@@ -66,6 +66,8 @@ export interface Progress {
   profile?: LearnerProfile;
   /** program nauki ułożony na podstawie formularza */
   plan?: LearningPlan;
+  /** akceptacja polityki prywatności (wersja i kiedy) */
+  consent?: { version: string; at: number };
   /** „mimo to ucz się dalej”: dodatkowe nowe karty ponad dzienny limit, tylko na dany dzień */
   bonusNew?: { day: string; n: number };
 }
@@ -162,6 +164,7 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     // profil i plan wygrywają według czasu wypełnienia, nie czasu ostatniej zmiany dokumentu
     profile: (a.profile?.at ?? 0) >= (b.profile?.at ?? 0) ? a.profile ?? b.profile : b.profile,
     plan: (a.plan?.at ?? 0) >= (b.plan?.at ?? 0) ? a.plan ?? b.plan : b.plan,
+    consent: (a.consent?.at ?? 0) >= (b.consent?.at ?? 0) ? a.consent ?? b.consent : b.consent,
     settings: (a.profile?.at ?? 0) !== (b.profile?.at ?? 0) ? ((a.profile?.at ?? 0) > (b.profile?.at ?? 0) ? a.settings : b.settings) : newer.settings,
     mistakes: [...(older.mistakes ?? []), ...(newer.mistakes ?? [])]
       .filter((m, i, arr) => arr.findIndex((x) => x.at === m.at && x.id === m.id) === i)
