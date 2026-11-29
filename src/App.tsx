@@ -85,9 +85,11 @@ export default function App() {
   // formularz zostaje na ekranie od ułożenia profilu aż do „Zaczynamy” na ekranie z gotowym programem
   const [onboarding, setOnboarding] = useState(false);
 
+  // zgoda zaznaczona na ekranie logowania: zapis po wejściu (z kontem po pobraniu danych z chmury, bez konta od razu).
+  // Sprawdzane przy każdym renderze, bo wejście bez konta nie zmienia żadnej z obserwowanych wartości.
   useEffect(() => {
     if (consentVersion !== PRIVACY_VERSION && consentPending() && (!cloudEnabled || !session || pulled)) void acceptPrivacy();
-  }, [consentVersion, session, pulled]);
+  });
 
   // statystyki odwiedzin: raz na otwarcie, gdy wiadomo już, czy użytkownik jest zalogowany
   useEffect(() => {
