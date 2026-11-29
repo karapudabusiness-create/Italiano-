@@ -53,6 +53,7 @@ export function ElevenVoices() {
     await new Promise((r) => setTimeout(r, 50));
     const used = await speak(SAMPLE, rate, { provider: 'eleven', force: true });
     setPlaying(null);
+    if (used === 'stale') return; // w międzyczasie stuknięto inną próbkę
     const why = getLastTtsError();
     setHint(
       used === 'eleven'

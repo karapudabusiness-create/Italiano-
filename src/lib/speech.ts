@@ -152,8 +152,11 @@ export function playUrl(url: string, rate: number) {
  * Odtwarza tekst po włosku. Domyślnie głos Google (słówka, zdania, dialogi);
  * provider "eleven" — głos ElevenLabs (rozmowy z AI), z przejściem na Google po wyczerpaniu limitu.
  */
-export async function speak(text: string, rate = 0.95, opts: { provider?: Provider; force?: boolean } = {}): Promise<Provider | 'device'> {
+export async function speak(text: string, rate = 0.95, opts: { provider?: Provider; force?: boolean } = {}): Promise<Provider | 'device' | 'stale'> {
   stopSpeaking();
+  // każde nowe odtworzenie (albo przejście dalej) unieważnia poprzednie, które jeszcze czeka na nagranie z serwera
+  const my = speakSeq;
+  const stale = () => my !== speakSeq;
   // force: próbka głosu w Ustawieniach gra głosem z chmury niezależnie od ustawienia „Głos”
   if (opts.force || getState().progress.settings.voice === 'cloud') {
     const chat = opts.provider === 'eleven';
@@ -166,9 +169,12 @@ export async function speak(text: string, rate = 0.95, opts: { provider?: Provid
         lastTtsError = String(e);
         return null;
       });
+      if (stale()) return 'stale';
       if (url && (await playUrl(url, rate))) return prov;
+      if (stale()) return 'stale';
     }
   }
+  if (stale()) return 'stale';
   await speakDevice(text, rate);
   return 'device';
 }
@@ -206,7 +212,11 @@ export function speakDevice(text: string, rate = 0.95): Promise<void> {
   });
 }
 
+/** licznik odtworzeń: zmienia się przy każdym zatrzymaniu, więc spóźnione nagranie wie, że ma już nie grać */
+let speakSeq = 0;
+
 export function stopSpeaking() {
+  speakSeq++;
   if (current) {
     current.pause();
     current.onended?.(new Event('ended'));
@@ -256,4 +266,25 @@ export function listen(onText: (t: string, final: boolean) => void, onEnd: (err?
   r.onend = () => onEnd();
   r.start();
   return () => r.stop();
+}
+
+/**
+ * Pobiera z wyprzedzeniem nagrania do kolejnych ćwiczeń (adres + sam plik do pamięci podręcznej),
+ * żeby głos startował od razu po przejściu dalej. Po kolei, bez blokowania tego, co gra teraz.
+ */
+const prefetched = new Set<string>();
+let prefetchChain: Promise<void> = Promise.resolve();
+export function prefetchSpeech(texts: string[]) {
+  const { settings } = getState().progress;
+  if (settings.voice !== 'cloud' || !supabase || !getState().session) return;
+  const prov: Provider = (settings.contentVoice ?? 'eleven') === 'eleven' && !elevenDown && !contentReserveHit ? 'eleven' : 'google';
+  for (const text of texts) {
+    const key = prov + '|' + text;
+    if (!text?.trim() || prefetched.has(key)) continue;
+    prefetched.add(key);
+    prefetchChain = prefetchChain.then(async () => {
+      const url = await cloudUrl(text, prov, 'content').catch(() => null);
+      if (url) await fetch(url).catch(() => undefined);
+    });
+  }
 }

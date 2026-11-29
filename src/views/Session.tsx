@@ -9,7 +9,7 @@ import { computePace } from '../engine/pace';
 import { PERSONS } from '../content/course';
 import { activity, getState, recordAnswer, resetActivity, updateProgress, updateToday, useApp } from '../lib/store';
 import { useCourse } from '../lib/useCourse';
-import { speak, listen, sttSupported, ttsSupported } from '../lib/speech';
+import { speak, listen, prefetchSpeech, stopSpeaking, sttSupported, ttsSupported } from '../lib/speech';
 import { aiAvailable, ask, askJson, langHint, learnerContext, learnerLine } from '../lib/ai';
 import { knowsSpanish } from '../engine/profile';
 import type { ActivityKind } from '../engine/progress';
@@ -52,6 +52,24 @@ export function SessionView({ kind, unitId, presetTasks, weakIds, onClose }: Pro
   const [stats, setStats] = useState({ n: 0, ok: 0, tags: {} as Partial<Record<ErrorTag, number>>, wrong: [] as string[], results: [] as { id: string; ok: boolean }[] });
   const started = useRef(Date.now());
   const scored = useRef(new Set<string>());
+
+  // nagrania do najbliższych ćwiczeń pobierają się z wyprzedzeniem; zamknięcie sesji ucisza głos
+  useEffect(() => {
+    if (!queue) return;
+    const texts: string[] = [];
+    for (const t of queue.slice(idx, idx + 4)) {
+      const c = course.cards.get(t.cardId) ?? TEMP_CARDS.get(t.cardId);
+      if (!c) continue;
+      if (c.kind === 'cj' && c.forms) texts.push(c.forms.join(', '));
+      else if (c.kind === 'g' && c.gap) texts.push(c.gap.replace('___', c.it));
+      else if (c.kind !== 'tr') texts.push(c.it);
+      if (c.exIt) texts.push(c.exIt);
+    }
+    prefetchSpeech(texts);
+  }, [queue, idx, course.cards]);
+  useEffect(() => {
+    return () => stopSpeaking();
+  }, []);
   const act = ACT[kind];
 
   useEffect(() => {
@@ -99,6 +117,7 @@ export function SessionView({ kind, unitId, presetTasks, weakIds, onClose }: Pro
     }
     const f = followUp(c, caps);
     f.forEach((mode, i) => insertAt(idx + 1 + i * 3, { cardId: c.id, mode, person: task.person }));
+    stopSpeaking(); // spóźnione nagranie poprzedniego ćwiczenia nie zagra już na następnym
     setIdx((i) => i + 1);
   }
 
@@ -112,6 +131,7 @@ export function SessionView({ kind, unitId, presetTasks, weakIds, onClose }: Pro
     scored.current.add(c.id);
     const verify: Mode = c.kind === 'cj' ? 'cjType' : c.kind === 'tr' ? 'trType' : c.kind === 'ff' ? 'ffType' : c.kind === 'g' ? 'gType' : 'typePl';
     insertAt(idx + 3, { cardId: c.id, mode: verify, person: task.person });
+    stopSpeaking(); // spóźnione nagranie poprzedniego ćwiczenia nie zagra już na następnym
     setIdx((i) => i + 1);
   }
 
@@ -146,6 +166,7 @@ export function SessionView({ kind, unitId, presetTasks, weakIds, onClose }: Pro
   function next() {
     activity(act);
     setAns(null);
+    stopSpeaking(); // spóźnione nagranie poprzedniego ćwiczenia nie zagra już na następnym
     setIdx((i) => i + 1);
   }
 
