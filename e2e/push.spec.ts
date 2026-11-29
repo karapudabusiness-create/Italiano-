@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { mockBackend } from './mock';
 
+// telefon jeszcze nie pytał o powiadomienia (w części przeglądarek testowych domyślnie są zablokowane)
+test.use({ permissions: ['notifications'] });
+
 test('okienko przypomnień po zalogowaniu: blokuje tło, „Nie teraz” chowa je na tydzień', async ({ page }) => {
   await mockBackend(page, () => ({}));
   // ten test sprawdza okienko: zdejmujemy domyślne „odłożone”

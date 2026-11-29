@@ -38,7 +38,9 @@ export function PushPrompt() {
     // chwila po wejściu do panelu, żeby okienko nie wyskoczyło w trakcie przejścia ekranów
     let alive = true;
     const t = window.setTimeout(() => {
-      void currentSubscription().then((sub) => alive && setShow(!sub || Notification.permission !== 'granted'));
+      // gdy service worker jeszcze nie wstał, nie czekamy w nieskończoność: brak subskrypcji
+      const sub = Promise.race([currentSubscription().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
+      void sub.then((s) => alive && setShow(!s || Notification.permission !== 'granted'));
     }, 900);
     return () => {
       alive = false;
