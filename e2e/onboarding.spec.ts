@@ -10,7 +10,7 @@ test('formularz startowy: pytania po kolei, plan od AI, potem panel nauki', asyn
     (b) => {
       if (b.system?.includes('metodykiem')) {
         planPrompt = b.messages[0].content;
-        return { summary: 'Skupimy się na rozmowach w pracy.', note: 'Uczennica pracuje z Włochami.', milestones: [{ title: 'Przedstawisz się na spotkaniu', by: '2027-03-01' }], scenarios: ['spotkanie z klientem w Mediolanie'] };
+        return { summary: 'Skupimy się na rozmowach w pracy.', note: 'Uczennica pracuje z Włochami.', milestones: [{ title: 'Przedstawisz się na spotkaniu', by: '2027-03-01' }], scenarios: ['spotkanie z klientem w Mediolanie'], syllabus: [{ unit: 'u01' }, { level: 'A1', title: 'In ufficio', sub: 'Biuro i współpracownicy', brief: 'Słownictwo biurowe, przedstawianie się w pracy, rozmowy z klientem z Mediolanu.' }, { unit: 'u02' }, { unit: 'u04' }, { level: 'A1', title: 'La riunione', sub: 'Spotkania', brief: 'Umawianie spotkań, godziny, dni tygodnia, prowadzenie krótkiej rozmowy na spotkaniu.' }, { unit: 'u03' }, { level: 'A2', title: 'Il cliente', sub: 'Rozmowy z klientem', brief: 'Prośby, grzeczne formy z Lei, oferta, cena, termin dostawy.' }] };
       }
       return {};
     },
@@ -73,7 +73,16 @@ test('formularz startowy: pytania po kolei, plan od AI, potem panel nauki', asyn
   expect(saved.settings.targetDate).toBe('2027-09-01');
   expect(saved.profile.focus).toEqual(['speak', 'listen']);
 
+  // kurs według programu ułożonego przez AI: tematy pod ucznia w wyznaczonej kolejności
+  await page.getByRole('button', { name: 'Kurs' }).click();
+  await expect(page.getByText('In ufficio')).toBeVisible();
+  await expect(page.getByText('Il cliente')).toBeVisible();
+  // lekcja o hiszpańskim (u02) wypada, bo uczennica go nie zna
+  expect(saved.plan.syllabus).toHaveLength(6);
+  await expect(page.getByText(/dallo spagnolo/)).toHaveCount(0);
+
   // po ponownym otwarciu formularz się nie pokazuje; można go wypełnić ponownie z Ustawień
+  await page.goto('./#oggi');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Oggi' })).toBeVisible();
   await page.getByRole('button', { name: 'Ustawienia' }).click();

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { RoadmapTopic, Unit, VocabRow, ConjEntry, GramRow } from '../content/types';
 import { splitArticle } from '../engine/catalog';
 import { askJson, learnerContext } from '../lib/ai';
@@ -146,4 +147,24 @@ export function addConversationWords(words: { it: string; pl: string; es?: strin
     unit.items = [...(unit.items ?? []), ...rows];
     p.aiUnits = [...p.aiUnits.filter((u) => u.id !== id), unit];
   });
+}
+
+/** Temat, który właśnie się pisze w tle (żeby nie zamawiać go dwa razy) */
+let writing: string | null = null;
+const failed = new Set<string>();
+
+/** Pisze w tle następną lekcję z programu, gdy uczeń się do niej zbliża */
+export function useAutoWriteNext(course: CourseView, enabled: boolean) {
+  const topic = course.nextTopicDue;
+  useEffect(() => {
+    if (!enabled || !topic || writing || failed.has(topic.id)) return;
+    writing = topic.id;
+    generateUnit(topic, course)
+      .catch(() => failed.add(topic.id))
+      .finally(() => {
+        writing = null;
+      });
+    // course zmienia się po każdej odpowiedzi; liczy się tylko to, który temat jest następny
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, topic?.id]);
 }

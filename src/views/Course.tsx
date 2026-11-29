@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ROADMAP } from '../content/course';
 import type { RoadmapTopic, Unit } from '../content/types';
 import { isKnown } from '../engine/srs';
 import { useApp } from '../lib/store';
@@ -20,8 +19,8 @@ export function Course({ startUnit }: Props) {
   const [err, setErr] = useState<string | null>(null);
   const [custom, setCustom] = useState('');
 
-  const generated = new Set(course.units.map((u) => u.id));
-  const pending = ROADMAP.filter((t) => !generated.has(t.id));
+  const pending = course.pending;
+  const hasPlan = useApp((s) => !!s.progress.plan?.syllabus);
   const allUnlockedSeen = course.unlocked.length === course.units.length && course.order.every((id) => P[id]);
 
   async function gen(topic: RoadmapTopic) {
@@ -53,8 +52,32 @@ export function Course({ startUnit }: Props) {
       </header>
       <p className="muted">Kolejną lekcję odblokowujesz, gdy wprowadzisz 80% kart z poprzedniej. Kolor paska oznacza karty opanowane, jaśniejszy odcień to karty wprowadzone.</p>
 
+      {hasPlan && <p className="small muted">Program ułożyło AI na podstawie Twoich odpowiedzi: lekcje oznaczone „AI” są pisane pod Ciebie, gdy do nich dochodzisz.</p>}
+      {pending.length > 0 && !aiAvailable() && <p className="muted small">Część lekcji pisze AI. Zaloguj się w zakładce Ustawienia, żeby z tego korzystać.</p>}
+      {err && <p className="error">{err}</p>}
       <ol className="units">
-        {course.units.map((u) => {
+        {course.sequence.map(({ unit, topic }) => {
+          if (topic) {
+            const first = topic.id === pending[0]?.id;
+            return (
+              <li key={topic.id} className="unit future">
+                <div className="unit-head">
+                  <span className="wk">tydz. {topic.week}</span>
+                  <span className="unit-t">
+                    <b>{topic.title}</b>
+                    <span>{topic.sub}</span>
+                  </span>
+                  <span className="lvl">{topic.level} · AI</span>
+                </div>
+                {first && (
+                  <button className="btn small" disabled={!aiAvailable() || !!busy} onClick={() => gen(topic)}>
+                    {busy === topic.id ? 'Piszę lekcję…' : allUnlockedSeen ? 'Napisz teraz (polecane)' : 'Napisz tę lekcję teraz'}
+                  </button>
+                )}
+              </li>
+            );
+          }
+          const u = unit!;
           const s = stat(u);
           const locked = !course.unlocked.includes(u.id);
           return (
@@ -85,29 +108,6 @@ export function Course({ startUnit }: Props) {
             </li>
           );
         })}
-      </ol>
-
-      <h2 className="h3">Dalej w planie</h2>
-      {!aiAvailable() && <p className="muted small">Kolejne lekcje generuje AI. Zaloguj się w zakładce Ustawienia, żeby z tego korzystać.</p>}
-      {err && <p className="error">{err}</p>}
-      <ol className="units">
-        {pending.map((t, i) => (
-          <li key={t.id} className="unit future">
-            <div className="unit-head">
-              <span className="wk">tydz. {t.week}</span>
-              <span className="unit-t">
-                <b>{t.title}</b>
-                <span>{t.sub}</span>
-              </span>
-              <span className="lvl">{t.level}</span>
-            </div>
-            {i === 0 && (
-              <button className="btn small" disabled={!aiAvailable() || !!busy} onClick={() => gen(t)}>
-                {busy === t.id ? 'Generuję lekcję…' : allUnlockedSeen ? 'Wygeneruj teraz (polecane)' : 'Wygeneruj lekcję'}
-              </button>
-            )}
-          </li>
-        ))}
       </ol>
 
       <div className="card">

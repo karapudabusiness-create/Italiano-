@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useApp } from '../lib/store';
 import { useCourse } from '../lib/useCourse';
 import { defaultWeeklyGoals, estimateLevel, weeklyStats } from '../engine/stats';
-import { ROADMAP } from '../content/course';
 import { accuracy, computePace, weakTags } from '../engine/pace';
 import { dayKey, totalSec, type Mistake } from '../engine/progress';
 import { isKnown } from '../engine/srs';
@@ -199,8 +198,7 @@ function LevelCard() {
   const course = useCourse();
   const P = useApp((s) => s.progress.cards);
   const tests = useApp((s) => s.progress.tests);
-  const generated = new Set(course.units.map((u) => u.id));
-  const est = estimateLevel(course.units, ROADMAP.filter((t) => !generated.has(t.id)), course.cards, P);
+  const est = estimateLevel(course.units, course.pending, course.cards, P);
   const last = tests[tests.length - 1];
   return (
     <section className="card level">

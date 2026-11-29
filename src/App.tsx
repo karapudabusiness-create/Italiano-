@@ -6,6 +6,9 @@ import { cloudEnabled } from './lib/supabase';
 import { Welcome } from './views/Welcome';
 import { Splash } from './components/Splash';
 import { Onboarding } from './views/Onboarding';
+import { useCourse } from './lib/useCourse';
+import { useAutoWriteNext } from './views/aiTasks';
+import { aiAvailable } from './lib/ai';
 
 /** Minimalny czas ekranu ładowania od otwarcia aplikacji (ms) */
 const SPLASH_MS = 1200;
@@ -108,6 +111,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <AutoWrite />
       <main>
         <Suspense fallback={<Loading />}>
         {tab === 'oggi' && <Today start={(k) => start(k)} openAi={() => setTab('ai')} />}
@@ -149,4 +153,11 @@ export default function App() {
       )}
     </div>
   );
+}
+
+/** Następna lekcja z programu AI pisze się w tle, zanim uczeń do niej dojdzie */
+function AutoWrite() {
+  const course = useCourse();
+  useAutoWriteNext(course, aiAvailable());
+  return null;
 }

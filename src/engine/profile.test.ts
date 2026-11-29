@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyProgress, mergeProgress } from './progress';
-import { applyProfile, fallbackPlan, knowsSpanish, profileStepValid, sanitizePlan, unitsForProfile, type LearnerProfile } from './profile';
+import { applyProfile, fallbackPlan, resolveSyllabus, sanitizeSyllabus, knowsSpanish, profileStepValid, sanitizePlan, unitsForProfile, type LearnerProfile } from './profile';
 import { pickMode } from './session';
 import { UNITS } from '../content/course';
 import { buildCatalog } from './catalog';
@@ -87,5 +87,26 @@ describe('profil ucznia', () => {
     const m = mergeProgress(a, b);
     expect(m.profile?.name).toBe('Ola');
     expect(m.settings.goalMin).toBe(30);
+  });
+
+  it('program od AI: gotowe lekcje w swojej kolejności, nowe tematy z opisem, start od gotowej lekcji', () => {
+    const topic = (t: string) => ({ level: 'A1', title: t, sub: 's', brief: 'Gramatyka i słownictwo pod pracę w biurze, rozmowy z klientem.' });
+    const s = sanitizeSyllabus([topic('Al lavoro'), { unit: 'u05' }, topic('In ufficio'), { unit: 'u02' }, { unit: 'nie-ma' }, { unit: 'u02' }, topic('Il cliente'), { level: 'C2', title: 'x', brief: 'za krótki' }, topic('Riunioni')], UNITS, 1)!;
+    expect(s[0]).toBe('u02'); // lekcja gotowa na start
+    const refs = s.filter((x) => typeof x === 'string');
+    expect(refs).toEqual(['u02', 'u05']);
+    expect(s.filter((x) => typeof x !== 'string').map((t) => (t as { title: string }).title)).toEqual(['Al lavoro', 'In ufficio', 'Il cliente', 'Riunioni']);
+    expect(sanitizeSyllabus([{ unit: 'u01' }], UNITS)).toBeUndefined();
+  });
+
+  it('kurs według programu: kolejność, tematy do napisania i zachowane zaczęte lekcje', () => {
+    const t1 = { id: 'p1', week: 0, level: 'A1' as const, title: 'Al lavoro', sub: '', brief: 'b' };
+    const t2 = { id: 'p2', week: 0, level: 'A1' as const, title: 'Riunioni', sub: '', brief: 'b' };
+    const written = { ...UNITS[0], id: 'p1', source: 'ai' as const };
+    const P = { [`v:${UNITS[3].id}:0`]: {} } as never; // zaczęta lekcja spoza programu
+    const r = resolveSyllabus([UNITS[0].id, t1, UNITS[2].id, t2], UNITS, [written], P, 60);
+    expect(r.units.map((u) => u.id)).toEqual([UNITS[3].id, UNITS[0].id, 'p1', UNITS[2].id]);
+    expect(r.pending.map((t) => t.id)).toEqual(['p2']);
+    expect(r.sequence.at(-1)?.topic?.id).toBe('p2');
   });
 });
