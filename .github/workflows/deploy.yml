@@ -49,7 +49,7 @@ jobs:
         env:
           TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          q="select (data->'profile') is not null as profil, (data->'plan'->>'fallback') as zapasowy, (data->'plan'->>'reason') as powod, jsonb_array_length(coalesce(data->'plan'->'syllabus','[]'::jsonb)) as lekcje, (select count(*) from jsonb_array_elements(coalesce(data->'plan'->'syllabus','[]'::jsonb)) e where jsonb_typeof(e)='object') as tematy_ai, (select count(*) from jsonb_array_elements(coalesce(data->'aiUnits','[]'::jsonb)) u where u->>'id' like 'p%') as napisane, updated_at from public.progress order by updated_at desc limit 5"
+          q="select (data->'profile') is not null as profil, (data->'plan'->>'fallback') as zapasowy, (data->'plan'->>'reason') as powod, data->'profile'->>'level' as poziom, (select string_agg(case when jsonb_typeof(e)='string' then e#>>'{}' else 'AI:'||(e->>'level') end, ' ') from jsonb_array_elements(coalesce(data->'plan'->'syllabus','[]'::jsonb)) e) as sciezka, data->>'placementDone' as test, jsonb_array_length(coalesce(data->'plan'->'syllabus','[]'::jsonb)) as lekcje, (select count(*) from jsonb_array_elements(coalesce(data->'plan'->'syllabus','[]'::jsonb)) e where jsonb_typeof(e)='object') as tematy_ai, (select count(*) from jsonb_array_elements(coalesce(data->'aiUnits','[]'::jsonb)) u where u->>'id' like 'p%') as napisane, updated_at from public.progress order by updated_at desc limit 5"
           curl -s -X POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
             -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg q "$q" '{query:$q}')" | jq -c '.[]' || true
       - uses: actions/setup-node@v4
