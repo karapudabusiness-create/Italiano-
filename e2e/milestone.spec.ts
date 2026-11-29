@@ -62,3 +62,18 @@ test('przegląd tygodnia na żądanie: okno z postępem, potem wynik', async ({ 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('okno przeglądu blokuje przewijanie strony pod spodem', async ({ page }) => {
+  await mockBackend(page, async () => {
+    await new Promise((r) => setTimeout(r, 4000));
+    return {};
+  });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Ustawienia', exact: true }).click();
+  await page.getByRole('button', { name: 'Zrób przegląd tygodnia teraz' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 800);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+});

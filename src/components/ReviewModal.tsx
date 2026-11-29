@@ -27,6 +27,12 @@ export function ReviewModal({ course, onClose }: { course: CourseView; onClose: 
   const startedAt = useRef(Date.now());
   const shownAt = useRef(Date.now());
 
+  // strona pod okienkiem stoi w miejscu, dopóki okienko jest otwarte
+  useEffect(() => {
+    document.documentElement.classList.add('locked');
+    return () => document.documentElement.classList.remove('locked');
+  }, []);
+
   useEffect(() => {
     let alive = true;
     // kolejne kroki pokazujemy z minimalnym czasem, żeby szybkie kroki nie mignęły
@@ -62,7 +68,7 @@ export function ReviewModal({ course, onClose }: { course: CourseView; onClose: 
   const working = phase !== 'done' && phase !== 'error';
   const idx = STEPS.findIndex((s) => s.phase === phase);
   return (
-    <div className="modal-back" role="dialog" aria-modal="true" aria-labelledby="review-title">
+    <div className="modal-back" onTouchMove={(e) => e.target === e.currentTarget && e.preventDefault()} role="dialog" aria-modal="true" aria-labelledby="review-title">
       <div className="modal">
         {working ? (
           <>

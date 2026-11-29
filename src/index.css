@@ -493,8 +493,8 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 .milestone-result.pass { background: light-dark(#e6f4ec, #16352a); }
 .milestone-result.fail { background: light-dark(#fdf2d6, #3a3214); }
 /* okno z postępem (przegląd tygodnia) */
-.modal-back { position: fixed; inset: 0; z-index: 60; background: rgb(20 33 58 / .45); display: flex; align-items: center; justify-content: center; padding: 20px; }
-.modal { width: 100%; max-width: 420px; background: var(--surface); color: var(--ink); border-radius: 20px; padding: 26px 22px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgb(0 0 0 / .25); text-align: center; }
+.modal-back { position: fixed; inset: 0; z-index: 60; touch-action: none; overscroll-behavior: contain; background: rgb(20 33 58 / .45); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.modal { touch-action: pan-y; max-height: calc(100dvh - 40px); overflow-y: auto; overscroll-behavior: contain; width: 100%; max-width: 420px; background: var(--surface); color: var(--ink); border-radius: 20px; padding: 26px 22px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgb(0 0 0 / .25); text-align: center; }
 .modal .h2 { margin: 0; }
 .modal .review-changes, .modal > p { text-align: left; }
 .modal-steps { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; }
