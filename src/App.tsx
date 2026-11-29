@@ -152,7 +152,19 @@ export default function App() {
       </nav>
       {active && (
         <Suspense fallback={<div className="sess"><Loading /></div>}>
-          <SessionView key={active.key} kind={active.kind} unitId={active.unitId} presetTasks={active.tasks} weakIds={active.weakIds} onClose={() => setActive(null)} />
+          <SessionView
+            key={active.key}
+            kind={active.kind}
+            unitId={active.unitId}
+            presetTasks={active.tasks}
+            weakIds={active.weakIds}
+            onClose={() => setActive(null)}
+            onStart={(k) => start(k)}
+            onOpenAi={() => {
+              setActive(null);
+              setTab('ai');
+            }}
+          />
         </Suspense>
       )}
     </div>

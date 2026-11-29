@@ -14,6 +14,10 @@ export interface Pace {
   onTrack: boolean;
   hasData: boolean;
   reason: string;
+  /** limit nowych kart obniżony przez słabsze wyniki albo sporo powtórek */
+  slowed: boolean;
+  /** za dużo zaległych powtórek: dziś bez nowych kart */
+  blockedByReviews: boolean;
 }
 
 const DAY = 86_400_000;
@@ -76,10 +80,11 @@ export function computePace(p: Progress, logs: Record<string, DayLog>, now = Dat
     mult *= p.paceMod.mult;
     reason += ' ' + p.paceMod.reason;
   }
-  const quota = Math.round(base * mult);
+  const bonus = p.bonusNew?.day === dayKey(new Date(now)) ? p.bonusNew.n : 0;
+  const quota = Math.round(base * mult) + bonus;
   const today = logs[dayKey(new Date(now))];
   const left = Math.max(0, quota - (today?.newCards ?? 0));
-  return { quota, left, due, accuracy: acc, known, daysLeft, projected, onTrack, hasData, reason };
+  return { quota, left, due, accuracy: acc, known, daysLeft, projected, onTrack, hasData, reason, slowed: mult > 0 && mult < 1, blockedByReviews: mult === 0 };
 }
 
 /** Najczęstsze typy błędów z ostatnich 14 dni */

@@ -66,6 +66,8 @@ export interface Progress {
   profile?: LearnerProfile;
   /** program nauki ułożony na podstawie formularza */
   plan?: LearningPlan;
+  /** „mimo to ucz się dalej”: dodatkowe nowe karty ponad dzienny limit, tylko na dany dzień */
+  bonusNew?: { day: string; n: number };
 }
 
 export const DEFAULT_SETTINGS: Settings = {

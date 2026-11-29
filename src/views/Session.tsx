@@ -15,6 +15,7 @@ import { knowsSpanish } from '../engine/profile';
 import type { ActivityKind } from '../engine/progress';
 import { Note } from '../components/Note';
 import { TEMP_CARDS } from './aiTasks';
+import { EmptyState } from './EmptyState';
 
 interface Props {
   kind: SessionKind;
@@ -22,6 +23,9 @@ interface Props {
   presetTasks?: Task[];
   weakIds?: string[];
   onClose: () => void;
+  /** pusta sesja podsuwa inną: powtórki, trudne słowa, nową lekcję */
+  onStart?: (k: SessionKind) => void;
+  onOpenAi?: () => void;
 }
 
 const ACT: Record<SessionKind, ActivityKind> = { rev: 'rev', new: 'new', quick: 'quick', weak: 'rev', test: 'rev', placement: 'new' };
@@ -40,7 +44,7 @@ export interface Answer extends CheckResult {
   words?: { w: string; ok: boolean }[];
 }
 
-export function SessionView({ kind, unitId, presetTasks, weakIds, onClose }: Props) {
+export function SessionView({ kind, unitId, presetTasks, weakIds, onClose, onStart, onOpenAi }: Props) {
   const course = useCourse();
   const focus = useApp((s) => s.progress.profile?.focus);
   const caps = useMemo(() => ({ tts: ttsSupported(), focus }), [focus]);
@@ -196,6 +200,10 @@ export function SessionView({ kind, unitId, presetTasks, weakIds, onClose }: Pro
         </Footer>
       </Shell>
     );
+  }
+
+  if (done && queue.length === 0 && kind !== 'placement' && kind !== 'test') {
+    return <EmptyState kind={kind} onClose={onClose} onStart={onStart ?? (() => onClose())} onOpenAi={onOpenAi ?? onClose} />;
   }
 
   if (done) {

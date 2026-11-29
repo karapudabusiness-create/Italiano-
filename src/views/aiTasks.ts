@@ -173,3 +173,6 @@ export function useAutoWriteNext(course: CourseView, enabled: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, topic?.id]);
 }
+
+/** Czy lekcja z tego tematu właśnie się pisze */
+export const isWriting = (topicId: string) => inflight.has(topicId);

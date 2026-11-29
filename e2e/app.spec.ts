@@ -99,3 +99,26 @@ test('zakładki Kurs, AI, Postępy i Ustawienia renderują się', async ({ page 
   await expect(page.getByText('Szacowany poziom')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('pusta sesja: jasny powód na środku ekranu i co zrobić zamiast tego', async ({ page }) => {
+  const errors = trackErrors(page);
+  // dzisiejszy limit nowych kart już wykorzystany
+  await page.addInitScript(() => {
+    const d = new Date();
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    localStorage.setItem('italiano.logs.v1', JSON.stringify({ [day]: { day, sec: { rev: 0, new: 600, ai: 0, quick: 0 }, answers: 0, correct: 0, newCards: 80, aiTurns: 0, errors: {} } }));
+  });
+  await openApp(page);
+  await page.locator('.block').filter({ hasText: 'Powtórki' }).getByRole('button').click();
+  await expect(page.getByRole('heading', { name: 'Wszystko powtórzone' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nowa lekcja' }).click();
+  await expect(page.getByRole('heading', { name: 'Dzisiejsze nowe słowa za Tobą' })).toBeVisible();
+  // komunikat stoi na środku ekranu, nie u góry
+  const box = (await page.locator('.empty-box').boundingBox())!;
+  const vh = page.viewportSize()!.height;
+  expect(Math.abs(box.y + box.height / 2 - vh / 2)).toBeLessThan(vh * 0.15);
+  await page.getByRole('button', { name: /Mimo to ucz się dalej/ }).click();
+  await expect(page.locator('.sess-top')).toBeVisible();
+  await expect(page.locator('.empty-box')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
