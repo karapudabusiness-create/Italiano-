@@ -40,7 +40,6 @@ export function SettingsView({ openAdmin, editProfile }: { openAdmin: () => void
       <Settings />
       <ElevenVoices />
       <Backup />
-      <SignOut />
       <DeleteAccount />
       <p className="small muted version">
         <a href="/polityka-prywatnosci.html" target="_blank" rel="noreferrer">
@@ -121,26 +120,6 @@ function LimitsLine({ minutes }: { minutes: number }) {
   );
 }
 
-/** Wylogowanie: na dole Ustawień, tuż przed usunięciem konta */
-function SignOut() {
-  const session = useApp((s) => s.session);
-  const [busy, setBusy] = useState(false);
-  if (!session || !supabase) return null;
-  return (
-    <button
-      className="btn signout-btn"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        await supabase!.auth.signOut();
-        setBusy(false);
-      }}
-    >
-      {busy ? 'Wylogowuję…' : 'Wyloguj się'}
-    </button>
-  );
-}
-
 function Account() {
   const session = useApp((s) => s.session);
   const sync = useApp((s) => s.sync);
@@ -155,6 +134,9 @@ function Account() {
           Zalogowano jako <b>{session.user.email}</b>
         </p>
         <p className="small muted">Synchronizacja: {sync === 'ok' ? 'wszystko zapisane w chmurze' : sync === 'syncing' ? 'trwa…' : sync === 'error' ? `błąd (${syncError})` : sync}</p>
+        <button className="btn ghost" onClick={() => supabase!.auth.signOut()}>
+          Wyloguj
+        </button>
       </section>
     );
 

@@ -568,4 +568,3 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 .auth-success { margin: 0; padding: 14px; border-radius: 12px; background: light-dark(#e6f4ec, #16352a); font-size: 14px; line-height: 1.45; }
 .ink { color: var(--ink); }
 .ok-text { color: light-dark(#1f7a4d, #6fd3a0); }
-.signout-btn { width: 100%; min-height: 50px; font-weight: 600; }
