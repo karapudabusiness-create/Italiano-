@@ -10,16 +10,23 @@ export interface Msg {
 
 export class AiError extends Error {}
 
+export interface AskOpts {
+  tier?: 'quick' | 'default';
+  maxTokens?: number;
+  /** bez rozumowania modelu: szybsza odpowiedź przy długim wyniku w JSON */
+  fast?: boolean;
+}
+
 export function aiAvailable() {
   return !!supabase && !!getState().session;
 }
 
-export async function ask(system: string, messages: Msg[] | string, opts: { tier?: 'quick' | 'default'; maxTokens?: number } = {}) {
+export async function ask(system: string, messages: Msg[] | string, opts: AskOpts = {}) {
   if (!supabase) throw new AiError('Chmura nie jest skonfigurowana.');
   if (!getState().session) throw new AiError('Zaloguj się, żeby korzystać z AI.');
   const msgs = typeof messages === 'string' ? [{ role: 'user' as const, content: messages }] : messages;
   const { data, error } = await supabase.functions.invoke<{ text?: string; error?: string }>('ai', {
-    body: { system, messages: msgs, tier: opts.tier ?? 'default', maxTokens: opts.maxTokens },
+    body: { system, messages: msgs, tier: opts.tier ?? 'default', maxTokens: opts.maxTokens, fast: opts.fast },
   });
   if (error) {
     let msg = error.message;
@@ -47,7 +54,7 @@ export function parseJson<T>(text: string): T {
   return JSON.parse(cleaned.slice(start, end + 1)) as T;
 }
 
-export async function askJson<T>(system: string, messages: Msg[] | string, opts: { tier?: 'quick' | 'default'; maxTokens?: number } = {}) {
+export async function askJson<T>(system: string, messages: Msg[] | string, opts: AskOpts = {}) {
   const sys = system + '\n\nOdpowiadaj WYŁĄCZNIE poprawnym obiektem JSON, bez komentarzy i bez bloków kodu.';
   const text = await ask(sys, messages, opts);
   try {

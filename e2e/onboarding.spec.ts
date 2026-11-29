@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { mockBackend } from './mock';
 
+const SYLLABUS = [{ unit: 'u01' }, { level: 'A1', title: 'In ufficio', sub: 'Biuro i współpracownicy', brief: 'Słownictwo biurowe, przedstawianie się w pracy, rozmowy z klientem z Mediolanu.' }, { unit: 'u02' }, { unit: 'u04' }, { level: 'A1', title: 'La riunione', sub: 'Spotkania', brief: 'Umawianie spotkań, godziny, dni tygodnia, prowadzenie krótkiej rozmowy na spotkaniu.' }, { unit: 'u03' }, { level: 'A2', title: 'Il cliente', sub: 'Rozmowy z klientem', brief: 'Prośby, grzeczne formy z Lei, oferta, cena, termin dostawy.' }];
+
 test('formularz startowy: pytania po kolei, plan od AI, potem panel nauki', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -9,9 +11,12 @@ test('formularz startowy: pytania po kolei, plan od AI, potem panel nauki', asyn
   await mockBackend(
     page,
     (b) => {
-      if (b.system?.includes('metodykiem')) {
+      if (b.system?.includes('metodykiem') && b.messages[0].content.includes('PROGRAM KURSU')) {
         planPrompt = b.messages[0].content;
-        return { summary: 'Skupimy się na rozmowach w pracy.', note: 'Uczennica pracuje z Włochami.', milestones: [{ title: 'Przedstawisz się na spotkaniu', by: '2027-03-01' }], scenarios: ['spotkanie z klientem w Mediolanie'], syllabus: [{ unit: 'u01' }, { level: 'A1', title: 'In ufficio', sub: 'Biuro i współpracownicy', brief: 'Słownictwo biurowe, przedstawianie się w pracy, rozmowy z klientem z Mediolanu.' }, { unit: 'u02' }, { unit: 'u04' }, { level: 'A1', title: 'La riunione', sub: 'Spotkania', brief: 'Umawianie spotkań, godziny, dni tygodnia, prowadzenie krótkiej rozmowy na spotkaniu.' }, { unit: 'u03' }, { level: 'A2', title: 'Il cliente', sub: 'Rozmowy z klientem', brief: 'Prośby, grzeczne formy z Lei, oferta, cena, termin dostawy.' }] };
+        return { syllabus: SYLLABUS };
+      }
+      if (b.system?.includes('metodykiem')) {
+        return { summary: 'Skupimy się na rozmowach w pracy.', note: 'Uczennica pracuje z Włochami.', milestones: [{ title: 'Przedstawisz się na spotkaniu', by: '2027-03-01' }], scenarios: ['spotkanie z klientem w Mediolanie'] };
       }
       // pisanie lekcji i korekta: lekcja „In ufficio” pod uczennicę
       if (b.system?.includes('autorem kursu') || b.system?.includes('redaktorem')) {

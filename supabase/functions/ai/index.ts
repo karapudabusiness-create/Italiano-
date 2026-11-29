@@ -22,6 +22,8 @@ interface Body {
   maxTokens?: number;
   /** strumień: zwraca sam tekst kawałek po kawałku (rozmowa na żywo) */
   stream?: boolean;
+  /** bez rozumowania modelu od pierwszej próby: szybciej i bez ryzyka pustej odpowiedzi przy długim wyniku */
+  fast?: boolean;
 }
 
 interface ApiResult {
@@ -59,7 +61,12 @@ async function callApi(key: string, payload: Record<string, unknown>, noThinking
  * Odpowiedź z zabezpieczeniem przed pustym wynikiem: jeśli model zużył limit tokenów zanim napisał tekst
  * (np. na wewnętrzne rozumowanie), ponawiamy z większym limitem i wyłączonym rozumowaniem.
  */
-async function complete(key: string, payload: Record<string, unknown>): Promise<ApiResult> {
+async function complete(key: string, payload: Record<string, unknown>, fast = false): Promise<ApiResult> {
+  if (fast) {
+    const f = await callApi(key, payload, true);
+    // model może nie przyjmować parametru thinking — wtedy zwykła ścieżka
+    if (f.ok || f.status !== 400) return f;
+  }
   let r = await callApi(key, payload, false);
   if (!r.ok || r.text.trim()) return r;
   const bigger = { ...payload, max_tokens: Math.min(Number(payload.max_tokens) * 4, 8000) };
@@ -155,7 +162,7 @@ Deno.serve(async (req) => {
     return new Response(out, { headers: { ...CORS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' } });
   }
 
-  const r = await complete(key, payload);
+  const r = await complete(key, payload, body.fast === true);
   if (!r.ok) return json(r.status, { error: r.error ?? 'Błąd API Claude.' });
   if (!r.text.trim())
     return json(502, { error: `Model nie zwrócił tekstu (${model}, powód: ${r.stopReason ?? '?'}, bloki: ${r.blocks.join(', ') || 'brak'}).` });

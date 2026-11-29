@@ -49,21 +49,9 @@ jobs:
         env:
           TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          q="select (data->'profile') is not null as profil, (data->'plan'->>'fallback') as zapasowy, jsonb_array_length(coalesce(data->'plan'->'syllabus','[]'::jsonb)) as lekcje, (select count(*) from jsonb_array_elements(coalesce(data->'plan'->'syllabus','[]'::jsonb)) e where jsonb_typeof(e)='object') as tematy_ai, (select count(*) from jsonb_array_elements(coalesce(data->'aiUnits','[]'::jsonb)) u where u->>'id' like 'p%') as napisane, updated_at from public.progress order by updated_at desc limit 5"
+          q="select (data->'profile') is not null as profil, (data->'plan'->>'fallback') as zapasowy, (data->'plan'->>'reason') as powod, jsonb_array_length(coalesce(data->'plan'->'syllabus','[]'::jsonb)) as lekcje, (select count(*) from jsonb_array_elements(coalesce(data->'plan'->'syllabus','[]'::jsonb)) e where jsonb_typeof(e)='object') as tematy_ai, (select count(*) from jsonb_array_elements(coalesce(data->'aiUnits','[]'::jsonb)) u where u->>'id' like 'p%') as napisane, updated_at from public.progress order by updated_at desc limit 5"
           curl -s -X POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
             -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg q "$q" '{query:$q}')" | jq -c '.[]' || true
-      - name: Diagnostics (wywołania funkcji ai, ostatnia godzina)
-        if: steps.tok.outputs.skip != 'true'
-        env:
-          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: |
-          sql="select timestamp, response.status_code as status, m.execution_time_ms as ms, request.url as url from function_edge_logs cross join unnest(metadata) as m cross join unnest(m.response) as response cross join unnest(m.request) as request where request.url like '%/ai%' order by timestamp desc limit 25"
-          start=$(date -u -d '-3 hours' +%Y-%m-%dT%H:%M:%SZ); end=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          curl -s -G "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/analytics/endpoints/logs.all" \
-            -H "Authorization: Bearer $TOKEN" --data-urlencode "sql=$sql" --data-urlencode "iso_timestamp_start=$start" --data-urlencode "iso_timestamp_end=$end" | jq -c '.result[]? // .' | head -30 || true
-          sql2="select timestamp, event_message from function_logs where event_message ilike '%error%' or event_message ilike '%anthropic%' order by timestamp desc limit 15"
-          curl -s -G "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/analytics/endpoints/logs.all" \
-            -H "Authorization: Bearer $TOKEN" --data-urlencode "sql=$sql2" --data-urlencode "iso_timestamp_start=$start" --data-urlencode "iso_timestamp_end=$end" | jq -c '.result[]? // .' | cut -c1-400 | head -20 || true
       - uses: actions/setup-node@v4
         if: steps.tok.outputs.skip != 'true'
         with:

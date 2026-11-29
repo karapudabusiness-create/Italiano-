@@ -37,6 +37,8 @@ export interface LearningPlan {
   syllabus?: (string | RoadmapTopic)[];
   /** plan zapasowy, ułożony bez AI (brak sieci albo błąd AI) */
   fallback?: boolean;
+  /** dlaczego część planu pochodzi z planu zapasowego (diagnostyka) */
+  reason?: string;
 }
 
 export const GOALS = [
