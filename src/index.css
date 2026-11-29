@@ -566,3 +566,13 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 .auth-success { margin: 0; padding: 14px; border-radius: 12px; background: light-dark(#e6f4ec, #16352a); font-size: 14px; line-height: 1.45; }
 .ink { color: var(--ink); }
 .ok-text { color: light-dark(#1f7a4d, #6fd3a0); }
+.push-modal { gap: 10px; }
+.push-bell { align-self: center; width: 80px; height: 80px; }
+.push-title { margin: 4px 0 0; font: 600 26px/1.2 var(--display); }
+.push-modal > p { text-align: center; margin: 0; }
+.push-slots { list-style: none; margin: 0; padding: 0; text-align: left; }
+.push-slots li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.push-slots li b { flex: 1; }
+.push-slots li .muted { font-size: 13px; }
+.push-ic { width: 34px; height: 34px; border-radius: 17px; background: light-dark(#fdf3c8, #3a3214); color: var(--ink); display: grid; place-items: center; flex-shrink: 0; }
+.push-actions { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }

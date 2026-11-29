@@ -3,6 +3,8 @@ import type { Page } from '@playwright/test';
 /** Wypełniony formularz startowy, żeby testy innych ekranów nie zatrzymywały się na nim */
 export async function seedProfile(page: Page) {
   await page.addInitScript(() => {
+    // okienko przypomnień ma osobny test; w pozostałych odłożone „na później”
+    if (!localStorage.getItem('italiano.push.dismissed')) localStorage.setItem('italiano.push.dismissed', String(Date.now() + 864e5));
     if (localStorage.getItem('italiano.progress.v1')) return;
     const now = Date.now();
     localStorage.setItem(

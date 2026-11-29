@@ -6,6 +6,10 @@ const REF = 'xtewtkgmxtonopjjoqgq';
 /** Udawane zalogowanie i backend: odpowiedzi AI wybiera funkcja reply na podstawie treści zapytania */
 export async function mockBackend(page: Page, reply: (body: { stream?: boolean; messages: { content: string }[]; system?: string }) => unknown, opts: { profile?: boolean } = {}) {
   if (opts.profile !== false) await seedProfile(page);
+  // okienko przypomnień ma osobny test (push.spec); w pozostałych jest odłożone
+  else await page.addInitScript(() => {
+    if (!localStorage.getItem('italiano.push.dismissed')) localStorage.setItem('italiano.push.dismissed', String(Date.now() + 864e5));
+  });
   await page.addInitScript((ref) => {
     // @ts-expect-error test
     delete window.webkitSpeechRecognition;

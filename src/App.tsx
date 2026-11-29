@@ -7,6 +7,7 @@ import { Welcome } from './views/Welcome';
 import { Splash } from './components/Splash';
 import { Onboarding } from './views/Onboarding';
 import { Consent } from './views/Consent';
+import { PushPrompt } from './components/PushPrompt';
 import { NewPassword } from './views/NewPassword';
 import { PRIVACY_VERSION, acceptPrivacy, consentPending } from './lib/consent';
 import { useCourse } from './lib/useCourse';
@@ -160,6 +161,7 @@ export default function App() {
   return (
     <div className="app">
       <AutoWrite />
+      {!active && <PushPrompt />}
       <main>
         <Suspense fallback={<Loading />}>
         {tab === 'oggi' && <Today start={(k) => start(k)} openAi={() => setTab('ai')} startExam={(tasks, milestone) => setActive({ kind: 'milestone', tasks, milestone, key: Date.now() })} />}
