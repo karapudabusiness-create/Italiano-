@@ -44,7 +44,7 @@ Zwróć JSON:
 {"title":"tytuł po włosku","sub":"krótki opis po polsku","note":"wyjaśnienie gramatyki po polsku, 6–12 krótkich linijek oddzielonych \\n, z przykładami po włosku i porównaniem ${knowsSpanish(getState().progress.profile) ? 'z hiszpańskim' : 'z polskim'} tam, gdzie pomaga; ważne słowa w **pogrubieniu**","items":[{"it":"słowo lub zwrot po włosku (rzeczowniki z rodzajnikiem)","pl":"znaczenie po polsku","es":"odpowiednik hiszpański","ex":"krótkie naturalne zdanie przykładowe po włosku zawierające dokładnie to słowo/zwrot","ex_pl":"tłumaczenie zdania"}],"conj":[{"v":"bezokolicznik","pl":"znaczenie","es":"hiszp.","tense":"nazwa czasu, np. presente / passato prossimo","forms":["io…","tu…","lui/lei…","noi…","voi…","loro…"]}],"gram":[{"sentence":"zdanie po włosku z jedną luką ___","answer":"brakujący element","options":["4 opcje razem z poprawną; błędne odpowiedzi to typowe pomyłki${knowsSpanish(getState().progress.profile) ? ', także hiszpańskie formy' : ''}"],"pl":"tłumaczenie zdania","why":"krótka reguła po polsku"}]}
 
 Zasady: 22–26 pozycji w items, najczęściej używane i praktyczne, bez powtórzeń tego, co uczeń już zna. Zdania przykładowe 4–9 słów, poziom ${topic.level}. "conj" 0–3 czasowniki, tylko gdy temat dotyczy odmiany; formy pełne (np. "sono andato/a" zapisz jako "sono andato"). Poprawna włoska ortografia z akcentami. "gram": 6–8 ćwiczeń na gramatykę tego tematu (luka ___ dokładnie raz).`,
-    { tier: 'default', maxTokens: 5000 },
+    { tier: 'default', maxTokens: 5000, fast: true },
   );
   const res = await reviewUnit(draft, topic);
   const items: VocabRow[] = (res.items ?? [])
@@ -91,7 +91,7 @@ async function reviewUnit(draft: GenUnit, topic: RoadmapTopic): Promise<GenUnit>
     const fixed = await askJson<GenUnit>(
       'Jesteś rodzimym użytkownikiem włoskiego i redaktorem podręczników. Sprawdzasz materiał kursu przed publikacją.',
       `Temat lekcji: ${topic.title} (${topic.level}). Oto szkic w JSON:\n${JSON.stringify(draft)}\n\nPopraw wszystkie błędy: ortografię i akcenty (è/é, perché, più, può), rodzajniki, naturalność zdań, poprawność tłumaczeń na polski i hiszpański. Każde "ex" musi zawierać DOKŁADNIE ten sam ciąg znaków co "it" (bez rodzajnika jest OK). W "gram" luka ___ występuje dokładnie raz, a "answer" jest jedną z "options". Formy w "conj" muszą być kompletne i poprawne. Usuń pozycje wątpliwe. Zwróć cały poprawiony obiekt w tym samym formacie.`,
-      { tier: 'default', maxTokens: 6000 },
+      { tier: 'default', maxTokens: 6000, fast: true },
     );
     return fixed?.items?.length ? fixed : draft;
   } catch {
