@@ -106,7 +106,7 @@ export function EmptyState({ kind, onClose, onStart, onOpenAi }: Props) {
   } else if (pace.left === 0) {
     title = pace.slowed ? 'Na dziś wystarczy nowych słów' : 'Dzisiejsze nowe słowa za Tobą';
     text = pace.slowed
-      ? 'Ostatnio część odpowiedzi była błędna, więc zwalniamy z nowym materiałem, żeby to, co już poznałeś, dobrze się utrwaliło. Gdy wyniki się poprawią, nowych słów znów będzie więcej.'
+      ? 'Najpierw utrwalmy to, co już znasz. Nowe słowa wrócą, gdy wyniki się poprawią.'
       : `Poznałeś dziś ${pace.quota} nowych słów, czyli tyle, ile przewiduje Twoje tempo. Jutro kolejne, a teraz najlepiej je utrwalić.`;
     actions = (
       <>
