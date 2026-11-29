@@ -44,6 +44,14 @@ jobs:
             cat /tmp/out.json; echo
             if [ "$code" -ge 300 ]; then echo "::error::Migracja $f nie powiodła się ($code)"; exit 1; fi
           done
+      - name: Diagnostics (nagrania wymowy wg dostawcy i głosu)
+        if: steps.tok.outputs.skip != 'true'
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          q="select split_part(name,'/',1) as dostawca, split_part(name,'/',2) as glos, count(*) as pliki, max(created_at) as ostatni from storage.objects where bucket_id='tts' group by 1,2 order by 4 desc limit 15"
+          curl -s -X POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg q "$q" '{query:$q}')" | jq -c '.[]' || true
       - uses: actions/setup-node@v4
         if: steps.tok.outputs.skip != 'true'
         with:
