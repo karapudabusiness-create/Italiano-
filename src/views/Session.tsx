@@ -323,7 +323,7 @@ function Intro({ card, rate, onNext, onKnow }: { card: Card; rate: number; onNex
                   <td>
                     <b>{f}</b>
                   </td>
-                  {card.esForms && <td className="es">{card.esForms[i]}</td>}
+                  {showEs && card.esForms && <td className="es">{card.esForms[i]}</td>}
                 </tr>
               ))}
             </tbody>
@@ -533,7 +533,7 @@ function Typed(
   const submit = () => {
     if (p.disabled) return;
     stopRef.current();
-    let r = check(val, p.expected, { es: p.es, kind: p.kind });
+    let r = check(val, p.expected, { es: p.es, kind: p.kind, spanish: knowsSpanish(getState().progress.profile) });
     if (!r.ok && p.synonyms?.length) {
       const hit = p.synonyms.find((sy) => check(val, sy).ok);
       if (hit) r = { ok: true, rating: 3, tags: [], expected: p.expected, note: `Też poprawnie („${hit}”), ale ta karta uczy słowa: ${p.expected}` };

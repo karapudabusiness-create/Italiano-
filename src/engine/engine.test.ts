@@ -171,3 +171,13 @@ describe('sentence splitter', () => {
     expect(sp.flush()).toEqual(['Va bene']);
   });
 });
+
+describe('sprawdzanie bez hiszpańskiego', () => {
+  it('osoba bez hiszpańskiego nie dostaje oznaczenia „wpływ hiszpańskiego”', () => {
+    expect(check('la ciudad', 'la città', { es: ['la ciudad'] }).tags).toContain('hiszpański');
+    const r = check('la ciudad', 'la città', { es: ['la ciudad'], spanish: false });
+    expect(r.tags).not.toContain('hiszpański');
+    expect(r.tags.length).toBeGreaterThan(0);
+  });
+});
+

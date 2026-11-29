@@ -79,6 +79,8 @@ export function alternatives(answer: string) {
 }
 
 export interface CheckOpts {
+  /** uczeń zna hiszpański: tylko wtedy błąd może być oznaczony jako wpływ hiszpańskiego */
+  spanish?: boolean;
   /** hiszpańskie odpowiedniki — trafienie w nie oznacza interferencję */
   es?: string[];
   kind?: 'vocab' | 'conj' | 'listen' | 'order';
@@ -120,10 +122,11 @@ export function check(given: string, expected: string | string[], opts: CheckOpt
     .reduce((b, n) => Math.min(b, lev(gs, n)), Infinity);
   const bestExp = exp.map((e) => norm(e))[0] ?? '';
 
-  if (esHit) tags.push('hiszpański');
+  const spanishOn = opts.spanish !== false;
+  if (esHit && spanishOn) tags.push('hiszpański');
   if (opts.kind === 'conj') {
     tags.push('odmiana');
-    if (/s$/.test(gs) && !/s$/.test(stripAccents(bestExp))) tags.includes('hiszpański') || tags.push('hiszpański');
+    if (spanishOn && /s$/.test(gs) && !/s$/.test(stripAccents(bestExp))) tags.includes('hiszpański') || tags.push('hiszpański');
   } else if (opts.kind === 'listen') {
     tags.push('ze słuchu');
   } else if (opts.kind === 'order') {
@@ -132,11 +135,11 @@ export function check(given: string, expected: string | string[], opts: CheckOpt
     const ga = g.match(ARTICLES)?.[0]?.trim();
     const ea = bestExp.match(ARTICLES)?.[0]?.trim();
     if (ga && ea && ga !== ea && dropArticle(g) === dropArticle(bestExp)) tags.push('rodzajnik');
-    else if (best <= 2 && !esHit) tags.push('pisownia');
-    else if (!esHit) tags.push('słownictwo');
+    else if (best <= 2 && !(esHit && spanishOn)) tags.push('pisownia');
+    else if (!(esHit && spanishOn)) tags.push('słownictwo');
   }
   // wykrycie typowo hiszpańskich końcówek/zbitek
-  if (!tags.includes('hiszpański') && /(ción|dad|ue|ie|ll|ñ)/.test(g) && !/(ue|ie)/.test(bestExp)) {
+  if (spanishOn && !tags.includes('hiszpański') && /(ción|dad|ue|ie|ll|ñ)/.test(g) && !/(ue|ie)/.test(bestExp)) {
     if (/(ción|dad|ll|ñ)/.test(g)) tags.push('hiszpański');
   }
   return { ok: false, rating: 1, tags, expected: shown };

@@ -6,6 +6,7 @@ import { accuracy, computePace, weakTags } from '../engine/pace';
 import { dayKey, totalSec, type Mistake } from '../engine/progress';
 import { isKnown } from '../engine/srs';
 import { TAG_LABEL, type ErrorTag } from '../engine/check';
+import { knowsSpanish } from '../engine/profile';
 import type { SessionKind } from '../engine/session';
 
 export function Stats({ start, trainIds }: { start: (k: SessionKind) => void; trainIds: (ids: string[]) => void }) {
@@ -13,7 +14,7 @@ export function Stats({ start, trainIds }: { start: (k: SessionKind) => void; tr
   const logs = useApp((s) => s.logs);
   const course = useCourse();
   const pace = computePace(progress, logs);
-  const weak = weakTags(logs);
+  const weak = weakTags(logs).filter(([t]) => t !== 'hiszpański' || knowsSpanish(progress.profile));
   const acc = accuracy(progress.recent);
 
   const days = Array.from({ length: 14 }, (_, i) => {
@@ -33,12 +34,14 @@ export function Stats({ start, trainIds }: { start: (k: SessionKind) => void; tr
     const ids = [...course.cards.values()].filter((c) => c.kind === k).map((c) => c.id);
     return { known: ids.filter((id) => isKnown(progress.cards[id])).length, seen: ids.filter((id) => progress.cards[id]).length, total: ids.length };
   };
+  // kategorie oparte na hiszpańskim tylko dla tych, którzy go znają (bez kart nie ma czego pokazywać)
+  const spanish = knowsSpanish(progress.profile);
   const skills = [
     { t: 'Słownictwo i zwroty', ...byKind('v') },
     { t: 'Odmiana czasowników', ...byKind('cj') },
-    { t: 'Most ES→IT', ...byKind('tr') },
-    { t: 'Fałszywi przyjaciele', ...byKind('ff') },
-  ];
+    { t: 'Gramatyka', ...byKind('g') },
+    ...(spanish ? [{ t: 'Most ES→IT', ...byKind('tr') }, { t: 'Fałszywi przyjaciele', ...byKind('ff') }] : []),
+  ].filter((x) => x.total > 0);
 
   return (
     <div className="view">
@@ -152,7 +155,8 @@ function Mistakes({ trainIds }: { trainIds: (ids: string[]) => void }) {
   const [tag, setTag] = useState<ErrorTag | 'all'>('all');
   const recent = mistakes.filter((m) => Date.now() - m.at < 30 * 86_400_000);
   const counts = new Map<ErrorTag, number>();
-  recent.forEach((m) => m.tags.forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)));
+  const spanish = useApp((s) => knowsSpanish(s.progress.profile));
+  recent.forEach((m) => m.tags.forEach((t) => (t !== 'hiszpański' || spanish) && counts.set(t, (counts.get(t) ?? 0) + 1)));
   const list = recent
     .filter((m) => tag === 'all' || m.tags.includes(tag))
     .slice()
