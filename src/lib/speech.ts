@@ -41,9 +41,54 @@ let current: HTMLAudioElement | null = null;
 
 export type Provider = 'google' | 'eleven';
 
+/** Ile zwykle trwa przygotowanie nagrania na serwerze (średnia z ostatnich), do szacowania postępu */
+const LS_MS = 'italiano.tts.ms';
+let serverMs: Record<string, number> = { eleven: 2500, google: 1500 };
+try {
+  serverMs = { ...serverMs, ...JSON.parse(localStorage.getItem(LS_MS) ?? '{}') };
+} catch {
+  /* domyślne */
+}
+function noteServerMs(prov: Provider, ms: number) {
+  serverMs[prov] = Math.round(serverMs[prov] * 0.7 + ms * 0.3);
+  try {
+    localStorage.setItem(LS_MS, JSON.stringify(serverMs));
+  } catch {
+    /* tryb prywatny */
+  }
+}
+const urlKey = (text: string, provider: Provider) =>
+  provider === 'eleven' ? `eleven|${getState().progress.settings.elevenVoice ?? ''}|${text}` : text;
+
+/** Pobiera plik nagrania z postępem (bajty), zwraca lokalny adres do odtworzenia */
+let lastBlobUrl: string | null = null;
+async function download(url: string, onFrac: (f: number) => void): Promise<string> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok || !res.body) return url;
+    const total = Number(res.headers.get('content-length')) || 0;
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      // bez rozmiaru w nagłówku: krótkie nagranie ma zwykle kilkadziesiąt kB
+      onFrac(total ? got / total : 1 - Math.exp(-got / 30_000));
+    }
+    if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+    lastBlobUrl = URL.createObjectURL(new Blob(chunks as BlobPart[], { type: res.headers.get('content-type') ?? 'audio/mpeg' }));
+    return lastBlobUrl;
+  } catch {
+    return url;
+  }
+}
+
 async function cloudUrl(text: string, provider: Provider, kind: 'content' | 'chat'): Promise<string | null> {
   const voice = provider === 'eleven' ? (getState().progress.settings.elevenVoice ?? '') : '';
-  const cacheKey = provider === 'eleven' ? `eleven|${voice}|${text}` : text;
+  const cacheKey = urlKey(text, provider);
   if (urlCache[cacheKey]) return urlCache[cacheKey];
   if (!supabase || !getState().session) {
     lastTtsError = 'nie jesteś zalogowany';
@@ -181,12 +226,27 @@ async function speakInner(
     for (const prov of order) {
       // próbka zawsze próbuje ElevenLabs od nowa, nawet jeśli wcześniej w tej sesji się nie udało
       if (opts.force && prov === 'eleven') elevenDown = false;
-      const url = await cloudUrl(text, prov, chat ? 'chat' : 'content').catch((e) => {
-        lastTtsError = String(e);
-        return null;
-      });
+      // postęp obwódki: przygotowanie na serwerze (szacowane ze średniego czasu), potem pobieranie pliku (bajty)
+      const cached = !!urlCache[urlKey(text, prov)];
+      const share = cached ? 0.1 : 0.75;
+      const t0 = performance.now();
+      const tick = window.setInterval(() => {
+        const t = performance.now() - t0;
+        if (!stale()) setProgress(text, share * 0.95 * (1 - Math.exp(-t / serverMs[prov])));
+      }, 60);
+      const url = await cloudUrl(text, prov, chat ? 'chat' : 'content')
+        .catch((e) => {
+          lastTtsError = String(e);
+          return null;
+        })
+        .finally(() => clearInterval(tick));
       if (stale()) return 'stale';
-      if (url && (await playUrl(url, rate, started))) return prov;
+      if (!url) continue;
+      if (!cached) noteServerMs(prov, performance.now() - t0);
+      setProgress(text, share);
+      const local = await download(url, (f) => !stale() && setProgress(text, share + (0.97 - share) * f));
+      if (stale()) return 'stale';
+      if (await playUrl(local, rate, started)) return prov;
       if (stale()) return 'stale';
     }
   }
@@ -231,12 +291,26 @@ export function speakDevice(text: string, rate = 0.95): Promise<void> {
 
 /** Co teraz robi głos: ładuje nagranie albo mówi — do obwódki przy przycisku głośnika */
 export type SpeechPhase = 'idle' | 'loading' | 'playing';
-let status: { text: string; phase: SpeechPhase } = { text: '', phase: 'idle' };
+let status: { text: string; phase: SpeechPhase; progress: number } = { text: '', phase: 'idle', progress: 0 };
 const statusListeners = new Set<() => void>();
-function setStatus(text: string, phase: SpeechPhase) {
-  if (status.text === text && status.phase === phase) return;
-  status = { text, phase };
+function setStatus(text: string, phase: SpeechPhase, progress = phase === 'playing' ? 1 : 0) {
+  if (status.text === text && status.phase === phase && status.progress === progress) return;
+  status = { text, phase, progress };
   statusListeners.forEach((l) => l());
+}
+function setProgress(text: string, progress: number) {
+  if (status.text !== text || status.phase !== 'loading') return;
+  setStatus(text, 'loading', Math.max(status.progress, Math.min(0.98, progress)));
+}
+/** Postęp ładowania nagrania dla danego tekstu, 0–1 */
+export function useSpeechProgress(text: string): number {
+  return useSyncExternalStore(
+    (l) => {
+      statusListeners.add(l);
+      return () => statusListeners.delete(l);
+    },
+    () => (status.text === text ? status.progress : 0),
+  );
 }
 /** Stan głosu dla danego tekstu (inne teksty widzą „idle”) */
 export function useSpeechPhase(text: string): SpeechPhase {

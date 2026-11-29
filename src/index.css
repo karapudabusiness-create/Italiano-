@@ -468,8 +468,10 @@ textarea { resize: vertical; }
 .onb-start { min-height: 52px; padding: 0 26px; font-size: 17px; flex-shrink: 0; }
 .onb-plan-help { min-height: 3em; }
 .onb-plan-foot { margin: auto 0 0; font-size: 13px; color: rgb(255 255 255 / .6); }
-/* głośnik: żółta obwódka ładowania i mówienia */
-.speaker::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid transparent; pointer-events: none; transition: border-color .2s; }
-.speaker.loading::after { border-color: rgb(245 197 24 / .25); border-top-color: var(--lemon); animation: onb-spin .8s linear infinite; }
-.speaker.playing::after { border-color: var(--lemon); }
-@media (prefers-reduced-motion: reduce) { .speaker.loading::after { animation-duration: 2.4s; } }
+/* głośnik: żółta obwódka postępu ładowania (od góry, zgodnie z zegarem) i mówienia (pełne koło) */
+.spk-ring { position: absolute; top: -6px; left: -6px; width: calc(100% + 12px); height: calc(100% + 12px); max-width: none; pointer-events: none; overflow: visible; }
+.spk-ring circle { fill: none; stroke-width: 6; }
+.speaker.big .spk-ring circle { stroke-width: 4; }
+.spk-track { stroke: rgb(245 197 24 / .22); }
+.spk-fill { stroke: var(--lemon); stroke-linecap: round; transition: stroke-dasharray .12s linear; }
+.speaker.playing .spk-fill { stroke-linecap: butt; }
