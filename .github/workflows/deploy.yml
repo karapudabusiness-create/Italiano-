@@ -97,6 +97,9 @@ jobs:
           [ "$code" != 200 ] || { echo "::error::admin_stats dostępne bez logowania!"; exit 1; }
           code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/rest/v1/rpc/admin_visits" -H "apikey: $K" -H "Content-Type: application/json" -d '{}')
           [ "$code" != 200 ] || { echo "::error::admin_visits dostępne bez logowania!"; exit 1; }
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/rest/v1/rpc/bump_usage" -H "apikey: $K" -H "Content-Type: application/json" -d '{"p_tokens":-1}')
+          [ "$code" != 200 ] && [ "$code" != 204 ] || { echo "::error::bump_usage dostępne bez logowania!"; exit 1; }
+          echo "Limity: $(curl -s -X POST "$U/rest/v1/rpc/user_limits" -H "apikey: $K" -H "Content-Type: application/json" -d '{}' | head -c 120)"
           code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/functions/v1/account" -H "apikey: $K" -H "Content-Type: application/json" -d '{"action":"delete","confirm":"USUŃ"}')
           echo "usuwanie konta bez logowania (oczekiwane 401): HTTP $code"
           [ "$code" = 401 ] || { echo "::error::Funkcja account nie odrzuca niezalogowanych"; exit 1; }

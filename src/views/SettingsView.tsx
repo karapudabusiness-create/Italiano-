@@ -10,6 +10,7 @@ import { deleteAccount } from '../lib/account';
 import { defaultWeeklyGoals } from '../engine/stats';
 import { FOCUS, LEVELS, STAGES, knowsSpanish, langLine } from '../engine/profile';
 import { ReviewModal } from '../components/ReviewModal';
+import { useLimits } from '../lib/limits';
 import { aiAvailable } from '../lib/ai';
 import { useCourse } from '../lib/useCourse';
 
@@ -59,6 +60,7 @@ function ProfileCard({ edit }: { edit: () => void }) {
     <section className="card">
       <p className="eyebrow">Twój program nauki</p>
       {plan?.summary && <p>{plan.summary}</p>}
+      <LimitsLine minutes={prof.minutes} />
       <dl className="profile-dl small">
         <dt>Cel</dt>
         <dd>{prof.goals.join(', ')}</dd>
@@ -85,6 +87,31 @@ function ProfileCard({ edit }: { edit: () => void }) {
       </button>
       <p className="small muted">Postępy zostają. Zmienią się tempo, cele i tematy rozmów.</p>
     </section>
+  );
+}
+
+/** Dzisiejsze zużycie limitów dopasowanych do czasu nauki z formularza */
+function LimitsLine({ minutes }: { minutes: number }) {
+  const lim = useLimits(minutes);
+  if (!lim || lim.ai_tokens == null || lim.tts_chars == null) return null;
+  const pct = (a: number, b: number) => Math.min(100, Math.round((a / Math.max(1, b)) * 100));
+  const ai = pct(lim.used_tokens, lim.ai_tokens);
+  const tts = pct(lim.used_chars, lim.tts_chars);
+  return (
+    <div className="limits small">
+      <p className="muted">Dzienne limity dopasowane do {lim.minutes} min nauki dziennie:</p>
+      <div className="limit-row">
+        <span>AI</span>
+        <div className={"bar" + (ai >= 90 ? " warn" : "")}><i style={{ width: `${ai}%` }} /></div>
+        <b>{ai}%</b>
+      </div>
+      <div className="limit-row">
+        <span>Naturalny głos</span>
+        <div className={"bar" + (tts >= 90 ? " warn" : "")}><i style={{ width: `${tts}%` }} /></div>
+        <b>{tts}%</b>
+      </div>
+      <p className="muted">Po wyczerpaniu: AI wraca jutro, a wymowa przechodzi na głos Google. Powtórki i lekcje działają zawsze.</p>
+    </div>
   );
 }
 

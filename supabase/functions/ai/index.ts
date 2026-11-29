@@ -39,6 +39,9 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 /** Jedno zapytanie (bez strumienia). noThinking: jawnie wyłącza rozumowanie modelu, żeby limit tokenów szedł na odpowiedź. */
+/** zużyte tokeny w tym żądaniu (łącznie z ponowieniami), doliczane do limitu użytkownika */
+const meter = { tokens: 0 };
+
 async function callApi(key: string, payload: Record<string, unknown>, noThinking: boolean): Promise<ApiResult> {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -46,6 +49,7 @@ async function callApi(key: string, payload: Record<string, unknown>, noThinking
     body: JSON.stringify(noThinking ? { ...payload, thinking: { type: 'disabled' } } : payload),
   });
   const data = await res.json().catch(() => ({}));
+  meter.tokens += (data?.usage?.input_tokens ?? 0) + (data?.usage?.output_tokens ?? 0);
   const content = (data.content ?? []) as { type: string; text?: string }[];
   return {
     ok: res.ok,
@@ -92,7 +96,14 @@ Deno.serve(async (req) => {
 
   const { data: calls, error: usageErr } = await sb.rpc('bump_ai_usage');
   if (!usageErr && typeof calls === 'number' && calls > DAILY_LIMIT)
-    return json(429, { error: `Dzienny limit AI (${DAILY_LIMIT}) wyczerpany.` });
+    return json(429, { error: `Dzienny limit AI (${DAILY_LIMIT}) wyczerpany.`, limit: true });
+  // limit tokenów na dziś, wyliczony z deklarowanego czasu nauki
+  const { data: lim } = await sb.rpc('user_limits');
+  if (lim && lim.ai_tokens != null && lim.used_tokens >= lim.ai_tokens)
+    return json(429, { error: 'Na dziś wykorzystałeś limit AI dopasowany do Twojego planu nauki. Wróci jutro, a powtórki i lekcje działają dalej.', limit: true });
+  meter.tokens = 0;
+  // doliczenie zużycia po odpowiedzi; błąd zapisu nie psuje odpowiedzi
+  const charge = () => (meter.tokens > 0 ? sb.rpc('bump_usage', { p_tokens: meter.tokens, p_chars: 0 }).then(() => undefined, () => undefined) : Promise.resolve());
 
   let body: Body;
   try {
@@ -140,6 +151,8 @@ Deno.serve(async (req) => {
               if (!line.startsWith('data:')) continue;
               try {
                 const ev = JSON.parse(line.slice(5));
+                if (ev.type === 'message_start') meter.tokens += ev.message?.usage?.input_tokens ?? 0;
+                if (ev.type === 'message_delta') meter.tokens += ev.usage?.output_tokens ?? 0;
                 if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
                   gotText = true;
                   controller.enqueue(enc.encode(ev.delta.text));
@@ -156,6 +169,7 @@ Deno.serve(async (req) => {
           }
         } finally {
           controller.close();
+          await charge();
         }
       },
     });
@@ -163,6 +177,7 @@ Deno.serve(async (req) => {
   }
 
   const r = await complete(key, payload, body.fast === true);
+  await charge();
   if (!r.ok) return json(r.status, { error: r.error ?? 'Błąd API Claude.' });
   if (!r.text.trim())
     return json(502, { error: `Model nie zwrócił tekstu (${model}, powód: ${r.stopReason ?? '?'}, bloki: ${r.blocks.join(', ') || 'brak'}).` });

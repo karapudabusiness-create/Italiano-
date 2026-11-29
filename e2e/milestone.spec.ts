@@ -77,3 +77,12 @@ test('okno przeglądu blokuje przewijanie strony pod spodem', async ({ page }) =
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
 });
+
+test('ustawienia pokazują dzienne limity dopasowane do czasu nauki', async ({ page }) => {
+  await mockBackend(page, () => ({}));
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Ustawienia', exact: true }).click();
+  await expect(page.getByText('Dzienne limity dopasowane do 60 min nauki dziennie:')).toBeVisible();
+  await expect(page.locator('.limit-row').filter({ hasText: 'AI' })).toContainText('25%');
+  await expect(page.locator('.limit-row').filter({ hasText: 'Naturalny głos' })).toContainText('94%');
+});

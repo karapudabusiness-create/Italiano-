@@ -150,6 +150,10 @@ Deno.serve(async (req) => {
 
   let audio: Uint8Array;
   if (provider === 'eleven') {
+    // dzienny limit znaków ElevenLabs na użytkownika (z deklarowanego czasu nauki); po nim aplikacja gra głosem Google
+    const { data: lim } = await sb.rpc('user_limits');
+    if (lim && lim.tts_chars != null && lim.used_chars + text.length > lim.tts_chars)
+      return json(429, { error: 'Na dziś wykorzystałeś limit naturalnego głosu. Do jutra wymowa idzie głosem Google.', quota: true, user: true });
     if (body.kind === 'content') {
       const sub = await fetch(`${ELEVEN}/user/subscription`, { headers: { 'xi-api-key': key } }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
       if (sub && sub.character_limit > 0 && sub.character_count / sub.character_limit >= CONTENT_SHARE)
@@ -166,6 +170,7 @@ Deno.serve(async (req) => {
       return json(502, { error: err?.detail?.message ?? `Błąd ElevenLabs (${r.status}).` });
     }
     audio = new Uint8Array(await r.arrayBuffer());
+    await sb.rpc('bump_usage', { p_tokens: 0, p_chars: text.length }).then(() => undefined, () => undefined);
   } else {
     const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${key}`, {
       method: 'POST',

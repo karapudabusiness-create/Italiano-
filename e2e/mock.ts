@@ -20,7 +20,8 @@ export async function mockBackend(page: Page, reply: (body: { stream?: boolean; 
     );
   }, REF);
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-  await page.route(/supabase\.co\/rest\/v1\//, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: r.request().method() === 'GET' ? '[]' : '{}' }));
+  await page.route(/rest\/v1\/rpc\/user_limits/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ minutes: 60, ai_tokens: 190000, tts_chars: 1800, used_tokens: 47500, used_chars: 1700 }) }));
+  await page.route(/supabase\.co\/rest\/v1\/(?!rpc\/user_limits)/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: r.request().method() === 'GET' ? '[]' : '{}' }));
   await page.route(/supabase\.co\/auth\/v1\//, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await page.route(/functions\/v1\/tts/, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"brak"}' }));
   await page.route(/functions\/v1\/ai/, async (r: Route) => {
