@@ -67,14 +67,74 @@ async function cloudUrl(text: string, provider: Provider, kind: 'content' | 'cha
   return data.url;
 }
 
-function playUrl(url: string, rate: number) {
+// ---- jeden wspólny odtwarzacz, odblokowany pierwszym stuknięciem ----
+// iPhone (i część Androidów) pozwala odtwarzać dźwięk tylko w bezpośredniej reakcji na stuknięcie.
+// Nagranie przychodzi z serwera z opóźnieniem, więc nowy odtwarzacz byłby zablokowany i aplikacja
+// spadałaby na głos systemowy. Odtwarzacz odblokowany raz można potem używać bez ograniczeń.
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+let player: HTMLAudioElement | null = null;
+let unlocked = false;
+
+function getPlayer() {
+  if (!player) {
+    player = new Audio();
+    player.preload = 'auto';
+    player.setAttribute('playsinline', '');
+  }
+  return player;
+}
+
+function unlock() {
+  if (unlocked) return;
+  const p = getPlayer();
+  p.src = SILENT;
+  p.play()
+    .then(() => {
+      unlocked = true;
+      p.pause();
+    })
+    .catch(() => {
+      /* spróbujemy przy następnym stuknięciu */
+    });
+  // głos systemowy na iOS też wymaga pierwszego wywołania w reakcji na gest
+  if ('speechSynthesis' in window) {
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    speechSynthesis.speak(u);
+  }
+}
+
+if (typeof window !== 'undefined') {
+  const onGesture = () => {
+    unlock();
+    if (unlocked) {
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('touchend', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+    }
+  };
+  window.addEventListener('pointerdown', onGesture, true);
+  window.addEventListener('touchend', onGesture, true);
+  window.addEventListener('keydown', onGesture, true);
+}
+
+/** Odtwarza plik dźwiękowy wspólnym odtwarzaczem; false = nie udało się (wtedy używamy innego głosu) */
+export function playUrl(url: string, rate: number) {
   return new Promise<boolean>((resolve) => {
-    const a = new Audio(url);
+    const a = getPlayer();
     current = a;
+    let done = false;
+    const finish = (ok: boolean) => {
+      if (done) return;
+      done = true;
+      a.onended = a.onerror = null;
+      resolve(ok);
+    };
+    a.onended = () => finish(true);
+    a.onerror = () => finish(false);
+    a.src = url;
     a.playbackRate = Math.max(0.6, Math.min(1.3, rate / 0.95));
-    a.onended = () => resolve(true);
-    a.onerror = () => resolve(false);
-    a.play().catch(() => resolve(false));
+    a.play().catch(() => finish(false));
   });
 }
 
@@ -82,7 +142,7 @@ function playUrl(url: string, rate: number) {
  * Odtwarza tekst po włosku. Domyślnie głos Google (słówka, zdania, dialogi);
  * provider "eleven" — głos ElevenLabs (rozmowy z AI), z przejściem na Google po wyczerpaniu limitu.
  */
-export async function speak(text: string, rate = 0.95, opts: { provider?: Provider } = {}): Promise<void> {
+export async function speak(text: string, rate = 0.95, opts: { provider?: Provider } = {}): Promise<Provider | 'device'> {
   stopSpeaking();
   if (getState().progress.settings.voice === 'cloud') {
     const chat = opts.provider === 'eleven';
@@ -90,10 +150,11 @@ export async function speak(text: string, rate = 0.95, opts: { provider?: Provid
     const order: Provider[] = chat || contentEleven ? ['eleven', 'google'] : ['google'];
     for (const prov of order) {
       const url = await cloudUrl(text, prov, chat ? 'chat' : 'content').catch(() => null);
-      if (url && (await playUrl(url, rate))) return;
+      if (url && (await playUrl(url, rate))) return prov;
     }
   }
-  return speakDevice(text, rate);
+  await speakDevice(text, rate);
+  return 'device';
 }
 
 export function markElevenDown() {
@@ -132,6 +193,7 @@ export function speakDevice(text: string, rate = 0.95): Promise<void> {
 export function stopSpeaking() {
   if (current) {
     current.pause();
+    current.onended?.(new Event('ended'));
     current = null;
   }
   if (ttsSupported()) speechSynthesis.cancel();

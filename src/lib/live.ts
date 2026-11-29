@@ -1,6 +1,6 @@
 import { supabase, SUPABASE_ANON, SUPABASE_URL } from './supabase';
 import { getState, updateToday } from './store';
-import { elevenUnavailable, markElevenDown, speakDevice } from './speech';
+import { elevenUnavailable, markElevenDown, playUrl, speakDevice, stopSpeaking } from './speech';
 import type { Msg } from './ai';
 
 async function authHeaders() {
@@ -69,7 +69,6 @@ export class SpeechQueue {
   private items: { text: string; audio: Promise<string | null> }[] = [];
   private playing = false;
   private stopped = false;
-  private current: HTMLAudioElement | null = null;
   private idleResolvers: (() => void)[] = [];
   onStart?: () => void;
   private rate: number;
@@ -94,15 +93,10 @@ export class SpeechQueue {
       }
       this.onStart?.();
       if (url) {
-        await new Promise<void>((resolve) => {
-          const a = new Audio(url);
-          this.current = a;
-          a.playbackRate = Math.max(0.6, Math.min(1.3, this.rate / 0.95));
-          a.onended = a.onerror = () => resolve();
-          a.play().catch(() => resolve());
-        });
+        // wspólny, odblokowany odtwarzacz (iPhone blokuje nowe odtwarzacze uruchamiane bez stuknięcia)
+        const ok = await playUrl(url, this.rate);
         URL.revokeObjectURL(url);
-        this.current = null;
+        if (!ok && !this.stopped) await speakDevice(it.text, this.rate);
       } else {
         await speakDevice(it.text, this.rate);
       }
@@ -120,9 +114,7 @@ export class SpeechQueue {
   stop() {
     this.stopped = true;
     this.items = [];
-    this.current?.pause();
-    this.current = null;
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    stopSpeaking();
     this.playing = false;
     this.idleResolvers.splice(0).forEach((r) => r());
   }

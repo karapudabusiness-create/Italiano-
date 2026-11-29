@@ -25,6 +25,7 @@ export function ElevenVoices() {
   const [err, setErr] = useState<string | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   const [catPick, setCatPick] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
 
   useEffect(() => {
     if (!supabase || !session) return;
@@ -49,8 +50,15 @@ export function ElevenVoices() {
     setPlaying(id);
     // wybrany głos zapisuje się od razu, więc próbka idzie już nim (i trafia do cache — kolejne odsłuchania nie zużywają limitu)
     await new Promise((r) => setTimeout(r, 50));
-    await speak(SAMPLE, rate, { provider: 'eleven' });
+    const used = await speak(SAMPLE, rate, { provider: 'eleven' });
     setPlaying(null);
+    setHint(
+      used === 'eleven'
+        ? null
+        : used === 'google'
+          ? 'Nie udało się odtworzyć głosu ElevenLabs, więc usłyszałeś głos Google. Sprawdź połączenie albo limit i spróbuj ponownie.'
+          : 'Telefon zablokował odtworzenie nagrania, więc usłyszałeś głos systemowy. Stuknij ▶ jeszcze raz.',
+    );
   };
 
   if (!session) return null;
@@ -142,6 +150,7 @@ export function ElevenVoices() {
           </div>
         </>
       )}
+      {hint && <p className="small error">{hint}</p>}
       <p className="small muted">Głos: ElevenLabs (elevenlabs.io). Każda próbka i odpowiedź nagrywa się raz, potem odtwarza się z pamięci bez zużywania limitu.</p>
     </section>
   );
