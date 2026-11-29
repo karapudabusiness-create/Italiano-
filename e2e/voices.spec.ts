@@ -5,8 +5,10 @@ test('ustawienia: wybór rodzaju głosu, potem konkretnego głosu', async ({ pag
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await mockBackend(page, () => ({}));
+  const synth: { provider?: string; voice?: string }[] = [];
   await page.route(/functions\/v1\/tts/, async (r) => {
     const b = r.request().postDataJSON();
+    if (b.text) synth.push(b);
     if (b.action === 'voices')
       return r.fulfill({
         status: 200,
@@ -25,6 +27,11 @@ test('ustawienia: wybór rodzaju głosu, potem konkretnego głosu', async ({ pag
   await page.getByRole('radio', { name: 'Męski' }).click();
   await expect(select.locator('option')).toHaveText(['Marco · male, italian']);
   await expect(select).toHaveValue('m1');
+  // próbka po wyborze męskiego głosu zamawia nagranie ElevenLabs tym właśnie głosem
+  await page.getByRole('button', { name: 'Posłuchaj głosu' }).click();
+  await expect.poll(() => synth.some((b) => b.provider === 'eleven' && b.voice === 'm1')).toBe(true);
+  // serwer testowy odmawia, więc pod próbką pojawia się powód zamiast cichego przełączenia
+  await expect(page.getByText(/Nie udało się pobrać/)).toBeVisible();
   await page.getByRole('radio', { name: 'Damski' }).click();
   await select.selectOption('f2');
   await expect(select).toHaveValue('f2');

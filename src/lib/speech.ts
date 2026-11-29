@@ -29,6 +29,9 @@ try {
   urlCache = {};
 }
 let cloudDown = false;
+/** ostatni błąd pobrania nagrania z serwera — pokazywany przy próbce głosu */
+let lastTtsError: string | null = null;
+export const getLastTtsError = () => lastTtsError;
 /** limit ElevenLabs wyczerpany albo brak klucza — do końca sesji rozmowy używają Google */
 let elevenDown = false;
 /** limit prawie wyczerpany: ostatnie 10% zostaje na rozmowy, treści czyta Google */
@@ -41,15 +44,21 @@ async function cloudUrl(text: string, provider: Provider, kind: 'content' | 'cha
   const voice = provider === 'eleven' ? (getState().progress.settings.elevenVoice ?? '') : '';
   const cacheKey = provider === 'eleven' ? `eleven|${voice}|${text}` : text;
   if (urlCache[cacheKey]) return urlCache[cacheKey];
-  if (!supabase || !getState().session) return null;
+  if (!supabase || !getState().session) {
+    lastTtsError = 'nie jesteś zalogowany';
+    return null;
+  }
   if (provider === 'google' && cloudDown) return null;
   if (provider === 'eleven' && (elevenDown || (kind === 'content' && contentReserveHit))) return null;
   const { data, error } = await supabase.functions.invoke<{ url?: string }>('tts', { body: { text, provider, voice: voice || undefined, kind } });
   if (error || !data?.url) {
     let reserve = false;
+    lastTtsError = error?.message ?? 'brak adresu nagrania';
     try {
       const ctx = (error as { context?: Response } | null)?.context;
-      reserve = !!ctx && ((await ctx.clone().json()) as { reserve?: boolean }).reserve === true;
+      const body = ctx ? ((await ctx.clone().json()) as { reserve?: boolean; error?: string }) : null;
+      reserve = body?.reserve === true;
+      if (body?.error) lastTtsError = body.error;
     } catch {
       /* brak szczegółów */
     }
@@ -58,6 +67,7 @@ async function cloudUrl(text: string, provider: Provider, kind: 'content' | 'cha
     else cloudDown = true;
     return null;
   }
+  lastTtsError = null;
   urlCache[cacheKey] = data.url;
   try {
     localStorage.setItem(LS_TTS, JSON.stringify(urlCache));
@@ -142,14 +152,20 @@ export function playUrl(url: string, rate: number) {
  * Odtwarza tekst po włosku. Domyślnie głos Google (słówka, zdania, dialogi);
  * provider "eleven" — głos ElevenLabs (rozmowy z AI), z przejściem na Google po wyczerpaniu limitu.
  */
-export async function speak(text: string, rate = 0.95, opts: { provider?: Provider } = {}): Promise<Provider | 'device'> {
+export async function speak(text: string, rate = 0.95, opts: { provider?: Provider; force?: boolean } = {}): Promise<Provider | 'device'> {
   stopSpeaking();
-  if (getState().progress.settings.voice === 'cloud') {
+  // force: próbka głosu w Ustawieniach gra głosem z chmury niezależnie od ustawienia „Głos”
+  if (opts.force || getState().progress.settings.voice === 'cloud') {
     const chat = opts.provider === 'eleven';
     const contentEleven = (getState().progress.settings.contentVoice ?? 'eleven') === 'eleven';
     const order: Provider[] = chat || contentEleven ? ['eleven', 'google'] : ['google'];
     for (const prov of order) {
-      const url = await cloudUrl(text, prov, chat ? 'chat' : 'content').catch(() => null);
+      // próbka zawsze próbuje ElevenLabs od nowa, nawet jeśli wcześniej w tej sesji się nie udało
+      if (opts.force && prov === 'eleven') elevenDown = false;
+      const url = await cloudUrl(text, prov, chat ? 'chat' : 'content').catch((e) => {
+        lastTtsError = String(e);
+        return null;
+      });
       if (url && (await playUrl(url, rate))) return prov;
     }
   }

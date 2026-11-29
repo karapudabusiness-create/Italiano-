@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { updateProgress, useApp } from '../lib/store';
-import { speak } from '../lib/speech';
+import { getLastTtsError, speak } from '../lib/speech';
 
 interface Voice {
   id: string;
@@ -20,6 +20,7 @@ export function ElevenVoices() {
   const selected = useApp((s) => s.progress.settings.elevenVoice);
   const rate = useApp((s) => s.progress.settings.ttsRate);
   const contentVoice = useApp((s) => s.progress.settings.contentVoice ?? 'eleven');
+  const deviceVoice = useApp((s) => s.progress.settings.voice === 'device');
   const [voices, setVoices] = useState<Voice[] | null>(null);
   const [usage, setUsage] = useState<{ used: number; limit: number; resetAt?: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -50,14 +51,17 @@ export function ElevenVoices() {
     setPlaying(id);
     // wybrany głos zapisuje się od razu, więc próbka idzie już nim (i trafia do cache — kolejne odsłuchania nie zużywają limitu)
     await new Promise((r) => setTimeout(r, 50));
-    const used = await speak(SAMPLE, rate, { provider: 'eleven' });
+    const used = await speak(SAMPLE, rate, { provider: 'eleven', force: true });
     setPlaying(null);
+    const why = getLastTtsError();
     setHint(
       used === 'eleven'
         ? null
         : used === 'google'
-          ? 'Nie udało się odtworzyć głosu ElevenLabs, więc usłyszałeś głos Google. Sprawdź połączenie albo limit i spróbuj ponownie.'
-          : 'Telefon zablokował odtworzenie nagrania, więc usłyszałeś głos systemowy. Stuknij ▶ jeszcze raz.',
+          ? `Nie udało się pobrać głosu ElevenLabs${why ? ` (${why})` : ''}, więc usłyszałeś głos Google.`
+          : why
+            ? `Nie udało się pobrać nagrania (${why}), więc usłyszałeś głos systemowy telefonu.`
+            : 'Telefon zablokował odtworzenie nagrania, więc usłyszałeś głos systemowy. Stuknij ▶ jeszcze raz.',
     );
   };
 
@@ -149,6 +153,21 @@ export function ElevenVoices() {
             </button>
           </div>
         </>
+      )}
+      {deviceVoice && (
+        <div className="warn-box small">
+          W karcie „Wymowa i nauka” masz ustawiony <b>głos systemowy telefonu</b>, więc w lekcjach i rozmowach ElevenLabs nie gra.{' '}
+          <button
+            className="btn link"
+            onClick={() =>
+              updateProgress((p) => {
+                p.settings = { ...p.settings, voice: 'cloud' };
+              })
+            }
+          >
+            Włącz naturalny głos
+          </button>
+        </div>
       )}
       {hint && <p className="small error">{hint}</p>}
       <p className="small muted">Głos: ElevenLabs (elevenlabs.io). Każda próbka i odpowiedź nagrywa się raz, potem odtwarza się z pamięci bez zużywania limitu.</p>
