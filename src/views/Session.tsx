@@ -663,14 +663,16 @@ function Order(p: ExProps) {
 
 function Feedback({ a, card, rate, unitTitles, cards }: { a: Answer; card: Card; rate: number; unitTitles: string[]; cards: Map<string, Card> }) {
   const [why, setWhy] = useState<string | null>(null);
+  // „prawie dobrze” tylko przy rzeczywistej niedoskonałości (akcent, literówka, wymowa), nie za wolną, ale trafną odpowiedź
+  const almost = a.ok && (a.tags.length > 0 || (a.rating === 2 && !!a.note));
   const [busy, setBusy] = useState(false);
   const explain = async () => {
     setBusy(true);
     try {
       const t = await ask(
         learnerContext(cards, unitTitles),
-        `Uczeń odpowiedział "${a.given || '(brak odpowiedzi)'}", a poprawnie jest "${a.expected}". Kontekst karty: włoskie "${card.it}" = polskie "${card.pl}"${knowsSpanish(getState().progress.profile) && card.es ? ` (hiszp. "${card.es}")` : ''}${card.exIt ? `, przykład: "${card.exIt}"` : ''}. Wyjaśnij w 2–4 zdaniach po polsku, na czym polega błąd i jak go zapamiętać. ${langHint()} Bez wstępów.`,
-        { tier: 'quick', maxTokens: 350 },
+        `Uczeń odpowiedział "${a.given || '(brak odpowiedzi)'}", a poprawnie jest "${a.expected}". Kontekst karty: włoskie "${card.it}" = polskie "${card.pl}"${knowsSpanish(getState().progress.profile) && card.es ? ` (hiszp. "${card.es}")` : ''}${card.exIt ? `, przykład: "${card.exIt}"` : ''}. Wyjaśnij w 2–4 krótkich zdaniach po polsku, na czym polega błąd i jak go zapamiętać. ${langHint()} Bez wstępów, bez formatowania markdown.`,
+        { tier: 'quick', maxTokens: 900, fast: true },
       );
       setWhy(t);
     } catch (e) {
@@ -680,8 +682,8 @@ function Feedback({ a, card, rate, unitTitles, cards }: { a: Answer; card: Card;
     }
   };
   return (
-    <div className={'feedback ' + (a.ok ? (a.rating === 2 ? 'warn' : 'ok') : 'bad')}>
-      <p className="fb-title">{a.ok ? (a.rating === 2 ? 'Prawie dobrze' : 'Brawo!') : 'Nie tym razem'}</p>
+    <div className={'feedback ' + (a.ok ? (almost ? 'warn' : 'ok') : 'bad')}>
+      <p className="fb-title">{a.ok ? (almost ? 'Prawie dobrze' : 'Brawo!') : 'Nie tym razem'}</p>
       {(!a.ok || a.note) && (
         <p>
           {a.note ?? (
@@ -711,7 +713,7 @@ function Feedback({ a, card, rate, unitTitles, cards }: { a: Answer; card: Card;
           {busy ? 'AI myśli…' : 'Dlaczego? Wyjaśnij (AI)'}
         </button>
       )}
-      {why && <p className="why">{why}</p>}
+      {why && <p className="why">{richText(why)}</p>}
     </div>
   );
 }
@@ -900,5 +902,18 @@ function SentenceEx(p: ExProps) {
         </>
       )}
     </div>
+  );
+}
+
+/** Tekst od AI: *kursywa* i **pogrubienie** zamiast gwiazdek */
+function richText(t: string) {
+  return t.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g).map((part, i) =>
+    part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+      <b key={i}>{part.slice(2, -2)}</b>
+    ) : part.startsWith('*') && part.endsWith('*') && part.length > 2 ? (
+      <i key={i}>{part.slice(1, -1)}</i>
+    ) : (
+      part
+    ),
   );
 }
