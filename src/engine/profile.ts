@@ -369,6 +369,8 @@ export function applyReview(
   P: Record<string, CardState>,
   minLevel: Unit['level'],
   now = Date.now(),
+  /** najmniej lekcji w nowej dalszej części: krótsza odpowiedź AI nie może obciąć programu */
+  minTail = 2,
 ): LearningPlan | null {
   const summary = typeof review.summary === 'string' ? review.summary.trim().slice(0, 600) : '';
   if (!summary) return null;
@@ -378,8 +380,16 @@ export function applyReview(
     const { done } = splitSyllabus(syllabus, aiUnits, P);
     const exclude = new Set(done.map((x) => (typeof x === 'string' ? x : x.id)));
     const tail = sanitizeSyllabus(review.upcoming, base, now, minLevel, { tail: true, exclude });
-    if (tail) syllabus = [...done, ...tail];
+    if (tail && tail.length >= minTail) syllabus = [...done, ...tail];
   }
   const entry: WeeklyReview = { at: now, summary, changes };
   return { ...plan, syllabus, reviewedAt: now, reviews: [...(plan.reviews ?? []), entry].slice(-8) };
+}
+
+/** Ile lekcji powinna mieć dalsza część programu: do terminu (albo pół roku) przy tempie z formularza */
+export function lessonsAhead(prof: LearnerProfile, targetDate: string | undefined, now = Date.now()) {
+  const perWeek = Math.max(1, ((prof.minutes / 60) * 16 * 7) / 25);
+  const end = targetDate ? new Date(targetDate + 'T12:00:00').getTime() : now + 182 * 86_400_000;
+  const weeks = Math.max(2, (end - now) / (7 * 86_400_000));
+  return Math.max(6, Math.min(24, Math.round(weeks * perWeek)));
 }

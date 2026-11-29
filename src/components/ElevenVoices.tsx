@@ -35,7 +35,7 @@ export function ElevenVoices() {
         supabase.functions.invoke<{ voices: Voice[] }>('tts', { body: { provider: 'eleven', action: 'voices' } }),
         supabase.functions.invoke<{ used: number; limit: number; resetAt?: number }>('tts', { body: { provider: 'eleven', action: 'usage' } }),
       ]);
-      if (v.error || !v.data?.voices) setErr('ElevenLabs jest niedostępny. Sprawdź, czy w Supabase jest sekret ELEVENLABS_API_KEY.');
+      if (v.error || !v.data?.voices) setErr('Głosy ElevenLabs są chwilowo niedostępne. Wymowa działa głosem Google.');
       else setVoices(v.data.voices);
       if (u.data) setUsage(u.data);
     })();

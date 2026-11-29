@@ -1,6 +1,6 @@
 import { UNITS } from '../content/course';
 import { TAG_LABEL, type ErrorTag } from '../engine/check';
-import { MIN_LESSON_LEVEL, applyReview, splitSyllabus, unitsForProfile, type Milestone } from '../engine/profile';
+import { MIN_LESSON_LEVEL, applyReview, lessonsAhead, splitSyllabus, unitsForProfile, type Milestone } from '../engine/profile';
 import type { CourseView } from './useCourse';
 import { askJson, learnerContext } from './ai';
 import { getState, updateProgress } from './store';
@@ -63,14 +63,18 @@ export async function runWeeklyReview(course: CourseView, onPhase?: (p: ReviewPh
     const title = (x: string | { title: string; level: string }) => (typeof x === 'string' ? `${x} ${base.find((u) => u.id === x)?.title ?? ''}` : `[${x.level}] ${x.title}`);
     const today = new Date().toISOString().slice(0, 10);
     const next = plan.milestones.find((m) => m.by >= today && !m.result);
+    // dalsza część programu ma sięgać celu: tyle lekcji, ile zmieści się do terminu przy obecnym tempie
+    const want = lessonsAhead(prof, prof.hasDeadline ? prof.deadline : undefined);
+    const restLen = split?.rest.length ?? 0;
+    const minTail = Math.max(2, Math.min(want, Math.ceil(restLen * 0.6)));
     onPhase?.('ask');
     const raw = await askJson<{ summary?: unknown; changes?: unknown; upcoming?: unknown }>(
       learnerContext(course.cards, course.unitTitles),
-      `Dziś ${today}. Cotygodniowy przegląd nauki ucznia.\n${weekText()}\n\n${next ? `Najbliższy kamień milowy: „${next.title}” do ${next.by}.` : ''}\nLekcje już za nim: ${split?.done.map(title).join('; ') || 'brak'}.\nDalsza część programu: ${split?.rest.map(title).join('; ') || 'brak programu'}.\nGotowe lekcje do wykorzystania: ${base.map((u) => `${u.id} [${u.level}] ${u.title}`).join('; ')}.\n\nOceń tydzień i popraw DALSZĄ część programu: dołóż temat na powtarzające się błędy, uprość, gdy wyniki słabe, przyspiesz, gdy bardzo dobre. Wszystkie lekcje co najmniej ${min}. Zachowaj tematy, które nadal pasują.\nJSON: {"summary":"2–3 zdania po polsku do ucznia (na Ty): jak minął tydzień i na czym skupimy się teraz","changes":["krótko po polsku, co zmieniasz w programie i dlaczego (0–3 pozycje)"],"upcoming":[{"unit":"id gotowej lekcji"},{"level":"A1|A2|B1|B2","title":"tytuł po włosku","sub":"do 8 słów po polsku","brief":"1–2 zdania: gramatyka, słownictwo, sytuacje"}]}`,
+      `Dziś ${today}. Cotygodniowy przegląd nauki ucznia.\n${weekText()}\n\n${next ? `Najbliższy kamień milowy: „${next.title}” do ${next.by}.` : ''}\nLekcje już za nim: ${split?.done.map(title).join('; ') || 'brak'}.\nDalsza część programu: ${split?.rest.map(title).join('; ') || 'brak programu'}.\nGotowe lekcje do wykorzystania: ${base.map((u) => `${u.id} [${u.level}] ${u.title}`).join('; ')}.\n\nOceń tydzień i popraw DALSZĄ część programu: dołóż temat na powtarzające się błędy, uprość, gdy wyniki słabe, przyspiesz, gdy bardzo dobre. Wszystkie lekcje co najmniej ${min}. Zachowaj tematy, które nadal pasują. W "upcoming" zwróć CAŁĄ dalszą część programu, czyli ${want} kolejnych lekcji (nie tylko najbliższe), żeby program sięgał celu.\nJSON: {"summary":"2–3 zdania po polsku do ucznia (na Ty): jak minął tydzień i na czym skupimy się teraz","changes":["krótko po polsku, co zmieniasz w programie i dlaczego (0–3 pozycje)"],"upcoming":[{"unit":"id gotowej lekcji"},{"level":"A1|A2|B1|B2","title":"tytuł po włosku","sub":"do 8 słów po polsku","brief":"1–2 zdania: gramatyka, słownictwo, sytuacje"}]}`,
       { maxTokens: 3000, fast: true },
     );
     onPhase?.('apply');
-    const nextPlan = applyReview(plan, raw, base, ai, progress.cards, min);
+    const nextPlan = applyReview(plan, raw, base, ai, progress.cards, min, Date.now(), minTail);
     updateProgress((p) => {
       if (!p.plan) return;
       p.plan = nextPlan ?? { ...p.plan, reviewedAt: Date.now() };

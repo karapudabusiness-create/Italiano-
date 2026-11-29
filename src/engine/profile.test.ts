@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyProgress, mergeProgress } from './progress';
-import { applyProfile, applyReview, splitSyllabus, fallbackPlan, resolveSyllabus, sanitizeSyllabus, knowsSpanish, profileStepValid, sanitizePlan, unitsForProfile, type LearnerProfile } from './profile';
+import { applyProfile, applyReview, lessonsAhead, splitSyllabus, fallbackPlan, resolveSyllabus, sanitizeSyllabus, knowsSpanish, profileStepValid, sanitizePlan, unitsForProfile, type LearnerProfile } from './profile';
 import { pickMode } from './session';
 import { ROADMAP, UNITS } from '../content/course';
 import { buildCatalog } from './catalog';
@@ -147,5 +147,17 @@ describe('profil ucznia', () => {
     expect(r.sequence[0].kept).toBeFalsy();
     expect(r.sequence[1].topic?.id).toBe('p9');
     expect(r.sequence.at(-1)?.unit?.id).toBe('pold-2');
+  });
+
+  it('przegląd nie obcina programu: za krótka dalsza część od AI zostaje odrzucona', () => {
+    const t = (id: string) => ({ id, week: 0, level: 'A1' as const, title: id, sub: '', brief: 'Gramatyka i słownictwo pod rozmowy w pracy.' });
+    const syllabus = ['u01', t('p1'), t('p2'), t('p3'), t('p4'), t('p5')];
+    const plan = { ...fallbackPlan(prof()), syllabus };
+    const brief = 'Nowy temat z gramatyką i słownictwem do pracy.';
+    const short = applyReview(plan, { summary: 'S', upcoming: [{ level: 'A1', title: 'X', sub: '', brief }, { level: 'A1', title: 'Y', sub: '', brief }] }, UNITS, [], {}, 'A1', 5, 4)!;
+    expect(short.syllabus).toEqual(syllabus); // 2 < 4: program bez zmian, ale przegląd zapisany
+    expect(short.reviews?.length).toBe(1);
+    expect(lessonsAhead(prof({ minutes: 60 }), undefined, Date.parse('2026-12-01'))).toBe(24);
+    expect(lessonsAhead(prof({ minutes: 10 }), '2027-01-01', Date.parse('2026-12-01'))).toBe(6);
   });
 });
