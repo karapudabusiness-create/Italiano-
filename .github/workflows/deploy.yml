@@ -52,6 +52,19 @@ jobs:
           q="select (data->'profile') is not null as profil, (data->'plan'->>'fallback') as zapasowy, (data->'plan'->>'reason') as powod, data->'profile'->>'level' as poziom, (select string_agg(case when jsonb_typeof(e)='string' then e#>>'{}' else 'AI:'||(e->>'level') end, ' ') from jsonb_array_elements(coalesce(data->'plan'->'syllabus','[]'::jsonb)) e) as sciezka, data->>'placementDone' as test, jsonb_array_length(coalesce(data->'plan'->'syllabus','[]'::jsonb)) as lekcje, (select count(*) from jsonb_array_elements(coalesce(data->'plan'->'syllabus','[]'::jsonb)) e where jsonb_typeof(e)='object') as tematy_ai, (select count(*) from jsonb_array_elements(coalesce(data->'aiUnits','[]'::jsonb)) u where u->>'id' like 'p%') as napisane, updated_at from public.progress order by updated_at desc limit 5"
           curl -s -X POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
             -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg q "$q" '{query:$q}')" | jq -c '.[]' || true
+      - name: Auth config (adres powrotu z maili, długość hasła)
+        if: steps.tok.outputs.skip != 'true'
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          A="https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/config/auth"
+          cur=$(curl -s "$A" -H "Authorization: Bearer $TOKEN")
+          list=$(echo "$cur" | jq -r '.uri_allow_list // ""')
+          want="https://parliamo1.vercel.app/**"
+          case ",$list," in *",$want,"*) new="$list" ;; *) new=$(echo "${list:+$list,}$want") ;; esac
+          body=$(jq -n --arg l "$new" '{uri_allow_list:$l, password_min_length:8}')
+          code=$(curl -s -o /tmp/auth.json -w "%{http_code}" -X PATCH "$A" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$body")
+          echo "Auth config: HTTP $code, site_url=$(echo "$cur" | jq -r '.site_url'), allow=$new"
       - uses: actions/setup-node@v4
         if: steps.tok.outputs.skip != 'true'
         with:

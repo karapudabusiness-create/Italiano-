@@ -123,9 +123,59 @@ test('pusta sesja: jasny powód na środku ekranu i co zrobić zamiast tego', as
   expect(errors).toEqual([]);
 });
 
-test('ekran logowania: bez zaznaczenia zgody nie da się zalogować ani wejść bez konta', async ({ page }) => {
-  await page.route(/supabase\.co/, (r) => r.abort());
+test('ekran logowania i zakładania konta: różne widoki, zgoda tylko przy nowym koncie i wejściu bez konta', async ({ page }) => {
   // nowe urządzenie: bez zapisanej zgody i profilu
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('fresh')) {
+      localStorage.clear();
+      sessionStorage.setItem('fresh', '1');
+    }
+  });
+  await page.route(/auth\/v1\/signup/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'nowy@example.com', identities: [{}] }) }));
+  await page.route(/auth\/v1\/recover/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  await page.goto('./');
+
+  // logowanie: bez pola zgody, z linkiem do resetu hasła
+  await expect(page.getByRole('heading', { name: 'Witaj ponownie' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Zaloguj się' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: 'Zaloguj przez Google' })).toBeEnabled();
+  await expect(page.locator('.auth-body > form .consent-mini')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Nie pamiętasz hasła?' }).click();
+  await expect(page.getByRole('heading', { name: 'Nie pamiętasz hasła?' })).toBeVisible();
+  await page.getByLabel('E-mail').fill('ktos@example.com');
+  await page.getByRole('button', { name: 'Wyślij link' }).click();
+  await expect(page.getByText(/link jest już w skrzynce/)).toBeVisible();
+  await page.getByRole('button', { name: 'Wróć do logowania' }).click();
+
+  // zakładanie konta: korzyści, siła hasła, powtórzenie i zgoda
+  await page.getByRole('tab', { name: 'Załóż konto' }).click();
+  await expect(page.getByRole('heading', { name: 'Zacznij naukę włoskiego' })).toBeVisible();
+  await expect(page.getByText('Program ułożony przez AI')).toBeVisible();
+  const create = page.getByRole('button', { name: 'Załóż konto', exact: true });
+  await expect(page.getByRole('button', { name: 'Załóż konto przez Google' })).toBeDisabled();
+  await page.getByLabel('E-mail').fill('nowy@example.com');
+  const newPass = page.locator('input[autocomplete="new-password"]');
+  await newPass.nth(0).fill('krotkie');
+  await expect(page.getByText('Za krótkie', { exact: true })).toBeVisible();
+  await newPass.nth(0).fill('Parliamo2027!');
+  await expect(page.getByText('Mocne', { exact: true })).toBeVisible();
+  await newPass.nth(1).fill('Parliamo2027?');
+  await expect(page.getByText('Hasła się różnią.')).toBeVisible();
+  await newPass.nth(1).fill('Parliamo2027!');
+  await expect(create).toBeDisabled(); // bez zgody
+  await page.getByLabel(/Akceptuję politykę prywatności i mam ukończone 16 lat/).check();
+  await create.click();
+  await expect(page.getByRole('heading', { name: 'Sprawdź skrzynkę' })).toBeVisible();
+  await expect(page.getByText('nowy@example.com')).toBeVisible();
+  await page.getByRole('button', { name: 'Wróć do logowania' }).click();
+
+  // wejście bez konta: zgoda jest już zaznaczona, więc od razu formularz startowy
+  await page.getByRole('button', { name: 'Kontynuuj bez logowania' }).click();
+  await expect(page.getByText('Pytanie 1 z 8')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('italiano.progress.v1') ?? '{}').consent?.version)).toBe('2026-11-29');
+});
+
+test('wejście bez konta bez wcześniejszej zgody pokazuje pole zgody przy przycisku', async ({ page }) => {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('fresh')) {
       localStorage.clear();
@@ -134,13 +184,9 @@ test('ekran logowania: bez zaznaczenia zgody nie da się zalogować ani wejść 
   });
   await page.goto('./');
   const skip = page.getByRole('button', { name: 'Kontynuuj bez logowania' });
-  await expect(skip).toBeDisabled();
-  await expect(page.getByRole('button', { name: /Google/ })).toBeDisabled();
-  await expect(page.getByRole('link', { name: 'politykę prywatności' })).toHaveAttribute('href', '/polityka-prywatnosci.html');
-  await page.getByLabel(/Akceptuję politykę prywatności i mam ukończone 16 lat/).check();
-  await expect(skip).toBeEnabled();
   await skip.click();
-  // bez osobnego ekranu zgody: od razu formularz startowy, a zgoda zapisana
+  await expect(skip).toBeDisabled();
+  await page.getByLabel(/Akceptuję politykę prywatności/).check();
+  await skip.click();
   await expect(page.getByText('Pytanie 1 z 8')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('italiano.progress.v1') ?? '{}').consent?.version)).toBe('2026-11-29');
 });

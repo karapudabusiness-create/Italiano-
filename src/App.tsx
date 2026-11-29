@@ -7,6 +7,7 @@ import { Welcome } from './views/Welcome';
 import { Splash } from './components/Splash';
 import { Onboarding } from './views/Onboarding';
 import { Consent } from './views/Consent';
+import { NewPassword } from './views/NewPassword';
 import { PRIVACY_VERSION, acceptPrivacy, consentPending } from './lib/consent';
 import { useCourse } from './lib/useCourse';
 import { useAutoWriteNext } from './views/aiTasks';
@@ -80,6 +81,8 @@ export default function App() {
 
   const pulled = useApp((s) => s.pulled);
   const consentVersion = useApp((s) => s.progress.consent?.version);
+  // link z maila „Nie pamiętasz hasła?” otwiera aplikację z ?reset=1: najpierw nowe hasło
+  const [recovery, setRecovery] = useState(() => new URLSearchParams(window.location.search).get('reset') === '1');
   const profile = useApp((s) => s.progress.profile);
   const [redo, setRedo] = useState(false);
   // formularz zostaje na ekranie od ułożenia profilu aż do „Zaczynamy” na ekranie z gotowym programem
@@ -121,6 +124,15 @@ export default function App() {
     );
 
   // 4) formularz startowy — dopiero gdy wiadomo, czy użytkownik nie wypełnił go już na innym urządzeniu
+  if (recovery && session)
+    return (
+      <NewPassword
+        onDone={() => {
+          window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+          setRecovery(false);
+        }}
+      />
+    );
   if (cloudEnabled && session && !pulled) return <Splash />;
   // zgoda zaznaczona na ekranie logowania zapisuje się sama; osobny ekran tylko dla kont sprzed polityki
   // (albo po jej zmianie), które nie przechodzą już przez ekran logowania
