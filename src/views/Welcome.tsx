@@ -214,8 +214,8 @@ export function Welcome({ onSkip }: { onSkip: () => void }) {
   const up = mode === 'up';
   return (
     <div className="welcome">
-      <div className={'welcome-hero auth-hero' + (up ? ' accent' : '')}>
-        <img className="welcome-logo" src={import.meta.env.BASE_URL + 'logo-white.png'} alt="" width={up ? 84 : 104} height={up ? 84 : 104} />
+      <div className="welcome-hero auth-hero">
+        <img className="welcome-logo" src={import.meta.env.BASE_URL + 'logo-white.png'} alt="" width={104} height={104} />
         <h1 className="sr-only">Parliamo</h1>
       </div>
       <div className="auth-body">
