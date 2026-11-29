@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PushPrompt } from '../components/PushPrompt';
 import type { Task } from '../engine/session';
 import { PASS_SCORE, type Milestone } from '../engine/profile';
 import { milestoneExam, milestoneKey } from '../lib/review';
@@ -144,6 +145,7 @@ export function Today({ start, openAi, startExam }: Props) {
       </section>
 
       <ReviewCard />
+      <PushPrompt />
       <PlanCard startExam={startExam} />
 
       {(!progress.profile || progress.profile.hasDeadline) && (

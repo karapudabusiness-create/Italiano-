@@ -49,7 +49,30 @@ interface Sub {
   evening_hour: number;
   last_morning: string | null;
   last_evening: string | null;
+  slots: DaySlots | null;
 }
+
+/** Plan przypomnień na dany dzień: minuty od północy (czas lokalny) i które już poszły */
+interface DaySlots {
+  date: string;
+  at: number[];
+  sent: boolean[];
+}
+
+/** Okna dnia (minuty od północy): rano, w ciągu dnia, popołudnie, wieczór */
+const WINDOWS: [number, number][] = [
+  [7 * 60 + 30, 9 * 60 + 30],
+  [11 * 60 + 30, 13 * 60 + 30],
+  [15 * 60 + 30, 17 * 60 + 30],
+  [19 * 60 + 30, 21 * 60],
+];
+/** losowa pora w każdym oknie, co 5 minut */
+const planDay = (date: string): DaySlots => ({
+  date,
+  at: WINDOWS.map(([a, b]) => a + Math.floor(Math.random() * ((b - a) / 5 + 1)) * 5),
+  sent: WINDOWS.map(() => false),
+});
+const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 
 async function send(admin: SupabaseClient, sub: Sub, title: string, body: string) {
   try {
@@ -65,7 +88,8 @@ async function send(admin: SupabaseClient, sub: Sub, title: string, body: string
 function localParts(tz: string, now = new Date()) {
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
   const p = Object.fromEntries(f.formatToParts(now).map((x) => [x.type, x.value]));
-  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
+  const m = new Intl.DateTimeFormat('en-CA', { timeZone: tz, minute: '2-digit' }).format(now);
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), minutes: Number(p.hour) * 60 + Number(m) };
 }
 
 interface ProgressDoc {
@@ -76,35 +100,60 @@ interface DayDoc {
   sec?: Record<string, number>;
 }
 
+/** Treść przypomnienia dla danej pory dnia, z postępów ucznia */
+function message(slot: number, due: number, doneMin: number, goal: number): { title: string; body: string } | null {
+  const left = Math.max(0, goal - doneMin);
+  // cel na dziś zrobiony: bez dalszego przypominania
+  if (left === 0 && slot > 0) return null;
+  if (slot === 0)
+    return {
+      title: pick(['Buongiorno!', 'Buongiorno! ☕', 'Ciao!']),
+      body: due > 0 ? `${due} kart czeka na powtórkę. 10 minut przy kawie i gotowe.` : pick(['Dziś nowa lekcja czeka. Zaczniesz od 10 minut?', 'Dobry dzień na kilka nowych włoskich słów.']),
+    };
+  if (slot === 1)
+    return {
+      title: pick(['Pausa italiana', 'Un momento?', 'Ciao!']),
+      body: pick([
+        due > 0 ? `Krótka przerwa? ${Math.min(due, 15)} szybkich powtórek zajmie 5 minut.` : 'Krótka przerwa? 5 minut włoskiego w sam raz.',
+        'Masz chwilę? Jedna szybka sesja i słowa zostaną w głowie na dłużej.',
+      ]),
+    };
+  if (slot === 2)
+    return {
+      title: pick(['Andiamo!', 'Forza!', 'Come va?']),
+      body: doneMin > 0 ? `Masz już ${doneMin} z ${goal} min. Jeszcze ${left} i dzienny cel zrobiony.` : pick(['Porozmawiaj chwilę z AI po włosku: jedna scenka i gotowe.', 'Dziś jeszcze bez włoskiego. 10 minut wystarczy, żeby ruszyć.']),
+    };
+  return {
+    title: pick(['Buonasera!', 'Buonasera! 🇮🇹', 'Ultima chiamata']),
+    body: left >= goal ? 'Dziś jeszcze bez nauki. Zrób choć szybkie 5 minut, żeby utrzymać serię.' : `Brakuje ${left} min do dzisiejszego celu. Dasz radę!`,
+  };
+}
+
+/** Co 15 minut: każdy dostaje 4 przypomnienia dziennie, w losowych porach z czterech okien dnia */
 async function tick(admin: SupabaseClient) {
   await vapid(admin);
   const { data: subs } = await admin.from('push_subs').select('*');
   let sent = 0;
   const now = Date.now();
   for (const sub of (subs ?? []) as Sub[]) {
-    const { date, hour } = localParts(sub.tz);
-    const morning = hour === sub.morning_hour && sub.last_morning !== date;
-    const evening = hour === sub.evening_hour && sub.last_evening !== date;
-    if (!morning && !evening) continue;
-    const { data: prog } = await admin.from('progress').select('data').eq('user_id', sub.user_id).maybeSingle();
-    const doc = (prog?.data ?? {}) as ProgressDoc;
-    if (morning) {
+    const { date, minutes } = localParts(sub.tz);
+    let plan = sub.slots?.date === date ? sub.slots : planDay(date);
+    // pora minęła (najwyżej 45 min temu, żeby nie wysyłać zaległych po przerwie w działaniu)
+    const dueSlot = plan.at.findIndex((t, k) => !plan.sent[k] && minutes >= t && minutes - t < 45);
+    // pory, które minęły dawno, oznaczamy jako pominięte
+    const sentFix = plan.sent.map((v, k) => v || minutes - plan.at[k] >= 45);
+    plan = { ...plan, sent: sentFix };
+    if (dueSlot >= 0) {
+      plan.sent[dueSlot] = true;
+      const { data: prog } = await admin.from('progress').select('data').eq('user_id', sub.user_id).maybeSingle();
+      const doc = (prog?.data ?? {}) as ProgressDoc;
       const due = Object.values(doc.cards ?? {}).filter((c) => c.reps > 0 && c.due <= now).length;
-      const body = due > 0 ? `${due} kart czeka na powtórkę. 10 minut przy kawie i gotowe.` : 'Dziś nowa lekcja czeka. Zaczniesz od 10 minut?';
-      if (await send(admin, sub, 'Buongiorno! ☕', body)) sent++;
-      await admin.from('push_subs').update({ last_morning: date }).eq('endpoint', sub.endpoint);
-    }
-    if (evening) {
       const { data: day } = await admin.from('day_logs').select('data').eq('user_id', sub.user_id).eq('day', date).maybeSingle();
       const sec = Object.values(((day?.data ?? {}) as DayDoc).sec ?? {}).reduce((a, b) => a + (b || 0), 0);
-      const goal = doc.settings?.goalMin ?? 60;
-      const left = Math.max(0, goal - Math.floor(sec / 60));
-      if (left > 0) {
-        const body = left >= goal ? 'Dziś jeszcze bez nauki. Zrób choć szybkie 5 minut, żeby utrzymać serię.' : `Brakuje ${left} min do dzisiejszego celu. Dasz radę!`;
-        if (await send(admin, sub, 'Buonasera! 🇮🇹', body)) sent++;
-      }
-      await admin.from('push_subs').update({ last_evening: date }).eq('endpoint', sub.endpoint);
+      const msg = message(dueSlot, due, Math.floor(sec / 60), doc.settings?.goalMin ?? 30);
+      if (msg && (await send(admin, sub, msg.title, msg.body))) sent++;
     }
+    if (JSON.stringify(plan) !== JSON.stringify(sub.slots)) await admin.from('push_subs').update({ slots: plan }).eq('endpoint', sub.endpoint);
   }
   return sent;
 }

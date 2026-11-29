@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { supabase, cloudEnabled } from '../lib/supabase';
 import { exportBackup, importBackup, updateProgress, useApp } from '../lib/store';
-import { currentSubscription, disablePush, enablePush, isIosBrowserTab, pushSupported, testPush, updatePushHours } from '../lib/push';
 import { speak } from '../lib/speech';
 import { ElevenVoices } from '../components/ElevenVoices';
 import { LoginForm } from '../components/LoginForm';
@@ -36,7 +35,6 @@ export function SettingsView({ openAdmin, editProfile }: { openAdmin: () => void
           </button>
         </section>
       )}
-      <Reminders />
       <Settings />
       <ElevenVoices />
       <Backup />
@@ -145,86 +143,6 @@ function Account() {
       <p className="eyebrow">Konto i chmura</p>
       <p className="small">Zaloguj się, żeby postępy zapisywały się w chmurze i żeby działały moduły AI. Postępy zrobione przed zalogowaniem zostaną dołączone.</p>
       <LoginForm />
-    </section>
-  );
-}
-
-function Reminders() {
-  const session = useApp((s) => s.session);
-  const st = useApp((s) => s.progress.settings);
-  const [on, setOn] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  useEffect(() => {
-    void currentSubscription().then((s) => setOn(!!s)).catch(() => setOn(false));
-  }, []);
-  const setHours = (patch: { pushMorning?: number; pushEvening?: number }) => {
-    updateProgress((p) => {
-      p.settings = { ...p.settings, ...patch };
-    });
-    if (on) void updatePushHours(patch.pushMorning ?? st.pushMorning, patch.pushEvening ?? st.pushEvening);
-  };
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
-    setBusy(true);
-    setMsg(null);
-    try {
-      await fn();
-      setMsg(ok);
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Błąd');
-    } finally {
-      setBusy(false);
-      setOn(!!(await currentSubscription().catch(() => null)));
-    }
-  };
-  const hours = Array.from({ length: 24 }, (_, h) => h);
-  return (
-    <section className="card">
-      <p className="eyebrow">Przypomnienia</p>
-      <p className="small">Rano: ile kart czeka na powtórkę. Wieczorem: ile minut brakuje do celu (tylko jeśli go jeszcze nie zrobiłeś).</p>
-      {isIosBrowserTab() ? (
-        <p className="small muted">Na iPhonie przypomnienia działają tylko w aplikacji dodanej do ekranu początkowego. Otwórz ją stamtąd i włącz je tutaj.</p>
-      ) : !pushSupported() ? (
-        <p className="small muted">Ta przeglądarka nie obsługuje powiadomień.</p>
-      ) : !session ? (
-        <p className="small muted">Zaloguj się, żeby włączyć przypomnienia.</p>
-      ) : (
-        <>
-          <label className="field">
-            <span>Poranne</span>
-            <select value={st.pushMorning} onChange={(e) => setHours({ pushMorning: Number(e.target.value) })}>
-              {hours.map((h) => (
-                <option key={h} value={h}>{`${h}:00`}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Wieczorne</span>
-            <select value={st.pushEvening} onChange={(e) => setHours({ pushEvening: Number(e.target.value) })}>
-              {hours.map((h) => (
-                <option key={h} value={h}>{`${h}:00`}</option>
-              ))}
-            </select>
-          </label>
-          <div className="row">
-            {on ? (
-              <>
-                <button className="btn small" disabled={busy} onClick={() => run(async () => { const r = await testPush(); if (!r?.sent) throw new Error('Nie dotarło. Sprawdź, czy powiadomienia są włączone w telefonie.'); }, 'Wysłano. Powiadomienie powinno pojawić się za chwilę.')}>
-                  Wyślij testowe
-                </button>
-                <button className="btn small ghost" disabled={busy} onClick={() => run(disablePush, 'Przypomnienia wyłączone na tym urządzeniu.')}>
-                  Wyłącz
-                </button>
-              </>
-            ) : (
-              <button className="btn small primary" disabled={busy || on === null} onClick={() => run(() => enablePush(st.pushMorning, st.pushEvening), 'Przypomnienia włączone na tym urządzeniu.')}>
-                Włącz przypomnienia
-              </button>
-            )}
-          </div>
-        </>
-      )}
-      {msg && <p className="small">{msg}</p>}
     </section>
   );
 }
