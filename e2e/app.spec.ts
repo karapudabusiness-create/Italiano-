@@ -122,3 +122,25 @@ test('pusta sesja: jasny powód na środku ekranu i co zrobić zamiast tego', as
   await expect(page.locator('.empty-box')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('ekran logowania: bez zaznaczenia zgody nie da się zalogować ani wejść bez konta', async ({ page }) => {
+  await page.route(/supabase\.co/, (r) => r.abort());
+  // nowe urządzenie: bez zapisanej zgody i profilu
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('fresh')) {
+      localStorage.clear();
+      sessionStorage.setItem('fresh', '1');
+    }
+  });
+  await page.goto('./');
+  const skip = page.getByRole('button', { name: 'Kontynuuj bez logowania' });
+  await expect(skip).toBeDisabled();
+  await expect(page.getByRole('button', { name: /Google/ })).toBeDisabled();
+  await expect(page.getByRole('link', { name: 'politykę prywatności' })).toHaveAttribute('href', '/polityka-prywatnosci.html');
+  await page.getByLabel(/Akceptuję politykę prywatności i mam ukończone 16 lat/).check();
+  await expect(skip).toBeEnabled();
+  await skip.click();
+  // bez osobnego ekranu zgody: od razu formularz startowy, a zgoda zapisana
+  await expect(page.getByText('Pytanie 1 z 8')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('italiano.progress.v1') ?? '{}').consent?.version)).toBe('2026-11-29');
+});

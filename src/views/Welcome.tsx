@@ -1,7 +1,12 @@
+import { useState } from 'react';
 import { LoginForm } from '../components/LoginForm';
+import { MIN_AGE, PRIVACY_URL, PRIVACY_VERSION, consentPending, markConsentPending } from '../lib/consent';
+import { getState } from '../lib/store';
 
 /** Ekran startowy dla niezalogowanych: logowanie albo nauka bez konta (tylko na tym urządzeniu) */
 export function Welcome({ onSkip }: { onSkip: () => void }) {
+  // zgoda już raz zaznaczona na tym urządzeniu nie wymaga ponownego klikania
+  const [ok, setOk] = useState(() => consentPending() || getState().progress.consent?.version === PRIVACY_VERSION);
   return (
     <div className="welcome">
       <div className="welcome-hero">
@@ -11,16 +16,29 @@ export function Welcome({ onSkip }: { onSkip: () => void }) {
       </div>
       <div className="welcome-body">
         <p className="small muted">Zaloguj się, by uzyskać zapis w chmurze i odblokować rozmowy z AI.</p>
-        <LoginForm />
-        <button className="btn link skip" onClick={onSkip}>
+        <label className="consent-mini">
+          <input
+            type="checkbox"
+            checked={ok}
+            onChange={(e) => {
+              setOk(e.target.checked);
+              markConsentPending(e.target.checked);
+            }}
+          />
+          <span>
+            Akceptuję{' '}
+            <a href={PRIVACY_URL} target="_blank" rel="noreferrer">
+              politykę prywatności
+            </a>{' '}
+            i mam ukończone {MIN_AGE} lat.
+          </span>
+        </label>
+        <LoginForm locked={!ok} />
+        <button className="btn link skip" onClick={onSkip} disabled={!ok}>
           Kontynuuj bez logowania
         </button>
         <p className="small muted center-text">Bez konta postępy zapisują się tylko lokalnie na urządzeniu, a moduły AI są wyłączone.</p>
-        <p className="small muted center-text">
-          <a href="/polityka-prywatnosci.html" target="_blank" rel="noreferrer">
-            Polityka prywatności
-          </a>
-        </p>
+
       </div>
     </div>
   );

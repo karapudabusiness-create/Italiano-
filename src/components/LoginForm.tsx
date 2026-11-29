@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 
 /** Logowanie: Google albo e-mail i hasło (używane na ekranie startowym i w Ustawieniach) */
-export function LoginForm() {
+/** locked: logowanie zablokowane, dopóki nie zaznaczono zgody na politykę prywatności */
+export function LoginForm({ locked = false }: { locked?: boolean } = {}) {
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [mode, setMode] = useState<'in' | 'up'>('in');
@@ -34,7 +35,7 @@ export function LoginForm() {
 
   return (
     <div className="stack-gap">
-      <button className="btn google" onClick={google} disabled={busy}>
+      <button className="btn google" onClick={google} disabled={busy || locked}>
         <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
           <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.3-.4-3.5z" />
           <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
@@ -53,7 +54,7 @@ export function LoginForm() {
       >
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-mail" autoComplete="email" required />
         <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Hasło (min. 6 znaków)" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={6} required />
-        <button className="btn primary" disabled={busy}>
+        <button className="btn primary" disabled={busy || locked}>
           {mode === 'in' ? 'Zaloguj' : 'Załóż konto'}
         </button>
       </form>

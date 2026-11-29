@@ -7,7 +7,7 @@ import { Welcome } from './views/Welcome';
 import { Splash } from './components/Splash';
 import { Onboarding } from './views/Onboarding';
 import { Consent } from './views/Consent';
-import { PRIVACY_VERSION } from './lib/consent';
+import { PRIVACY_VERSION, acceptPrivacy, consentPending } from './lib/consent';
 import { useCourse } from './lib/useCourse';
 import { useAutoWriteNext } from './views/aiTasks';
 import { aiAvailable } from './lib/ai';
@@ -85,6 +85,10 @@ export default function App() {
   // formularz zostaje na ekranie od ułożenia profilu aż do „Zaczynamy” na ekranie z gotowym programem
   const [onboarding, setOnboarding] = useState(false);
 
+  useEffect(() => {
+    if (consentVersion !== PRIVACY_VERSION && consentPending() && (!cloudEnabled || !session || pulled)) void acceptPrivacy();
+  }, [consentVersion, session, pulled]);
+
   // statystyki odwiedzin: raz na otwarcie, gdy wiadomo już, czy użytkownik jest zalogowany
   useEffect(() => {
     if (authReady) logVisit();
@@ -116,8 +120,9 @@ export default function App() {
 
   // 4) formularz startowy — dopiero gdy wiadomo, czy użytkownik nie wypełnił go już na innym urządzeniu
   if (cloudEnabled && session && !pulled) return <Splash />;
-  // zgoda na politykę prywatności przed formularzem startowym i całą aplikacją
-  if (consentVersion !== PRIVACY_VERSION) return <Consent />;
+  // zgoda zaznaczona na ekranie logowania zapisuje się sama; osobny ekran tylko dla kont sprzed polityki
+  // (albo po jej zmianie), które nie przechodzą już przez ekran logowania
+  if (consentVersion !== PRIVACY_VERSION && !consentPending()) return <Consent />;
   if (!profile || redo || onboarding)
     return (
       <Onboarding
