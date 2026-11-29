@@ -423,7 +423,7 @@ function Ready({ onStart }: { onStart: () => void }) {
   const plan = getState().progress.plan;
   const name = getState().progress.profile?.name;
   const fmt = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
-  const lessons = course.sequence.filter((x) => x.topic || (x.unit && x.unit.id !== 'conv'));
+  const lessons = course.sequence.filter((x) => x.topic || (x.unit && !x.kept && x.unit.id !== 'conv'));
   return (
     <div className="onb onb-ready">
       <div className="onb-q">

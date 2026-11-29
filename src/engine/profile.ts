@@ -143,23 +143,39 @@ export function applyProfile(p: Progress, prof: LearnerProfile, plan: LearningPl
     showEsHint: knowsSpanish(prof),
     weekly: undefined,
   };
-  // osoba zaczynająca od zera nie potrzebuje testu na start
-  if (prof.level === 'a0') p.placementDone = true;
+  // test na start sprawdza podstawy: niepotrzebny od zera i od B1 (program i tak zaczyna się wyżej)
+  if (prof.level === 'a0' || prof.level === 'b1' || prof.level === 'b2') p.placementDone = true;
 }
 
 /** Plan bez AI: gdy nie ma połączenia albo AI zawiedzie, użytkownik i tak dostaje sensowny start */
-export function fallbackPlan(prof: LearnerProfile, now = Date.now()): LearningPlan {
+export function fallbackPlan(prof: LearnerProfile, now = Date.now(), courseUnits?: Unit[], roadmap?: RoadmapTopic[]): LearningPlan {
   const stage = STAGES.find((s) => s.id === prof.stage);
   const goals = prof.goals.join(', ').toLowerCase() || 'nauka dla siebie';
   const by = prof.hasDeadline && prof.deadline ? prof.deadline : addDays(new Date(now), 180);
   return {
     at: now,
     fallback: true,
-    summary: `Uczysz się ${prof.minutes} minut dziennie z naciskiem na: ${prof.focus.map((f) => FOCUS.find((x) => x.id === f)?.label.toLowerCase()).join(' i ')}. Zaczynamy od podstaw codziennych sytuacji, a tempo dopasuje się do Twoich wyników.`,
+    summary: `Uczysz się ${prof.minutes} minut dziennie z naciskiem na: ${prof.focus.map((f) => FOCUS.find((x) => x.id === f)?.label.toLowerCase()).join(' i ')}. Zaczynamy od Twojego poziomu, a tempo dopasuje się do Twoich wyników.`,
     note: `Cel nauki: ${goals}.${stage ? ` Chce osiągnąć etap „${stage.label}” (${stage.badge})${prof.deadline ? ` do ${prof.deadline}` : ''}.` : ''} Opis ucznia: ${prof.description}`,
     milestones: [{ title: stage ? `${stage.label} (${stage.badge})` : 'Pierwsze swobodne rozmowy', by }],
     scenarios: [],
+    ...(courseUnits && roadmap ? { syllabus: fallbackSyllabus(prof, courseUnits, roadmap) } : {}),
   };
+}
+
+/**
+ * Program zapasowy bez AI dla osób, które już coś umieją: gotowe lekcje i tematy z planu kursu
+ * od poziomu ucznia w górę (gdy wyżej nic nie ma, najbliższe tematy poniżej). Od zera = stały kurs.
+ */
+export function fallbackSyllabus(prof: LearnerProfile, courseUnits: Unit[], roadmap: RoadmapTopic[]): LearningPlan['syllabus'] {
+  const min = MIN_LESSON_LEVEL[prof.level];
+  if (min === 'A1') return undefined;
+  for (let k = CEFR.indexOf(min); k >= 0; k--) {
+    const lvl = CEFR[k];
+    const list = [...courseUnits.filter((u) => atLeast(u.level, lvl)).map((u) => u.id), ...roadmap.filter((t) => atLeast(t.level, lvl))];
+    if (list.length >= 3) return list;
+  }
+  return undefined;
 }
 
 /** Sprawdza i porządkuje plan zwrócony przez AI */
@@ -186,12 +202,18 @@ export function sanitizePlan(raw: Partial<LearningPlan> | null | undefined, prof
 
 const CEFR: Unit['level'][] = ['A1', 'A2', 'B1', 'B2'];
 
+/** Najniższy poziom lekcji w programie: nikt nie dostaje materiału poniżej tego, co już umie */
+export const MIN_LESSON_LEVEL: Record<LevelId, Unit['level']> = { a0: 'A1', a1: 'A1', a2: 'A2', b1: 'B1', b2: 'B2' };
+export const atLeast = (lvl: Unit['level'], min: Unit['level']) => CEFR.indexOf(lvl) >= CEFR.indexOf(min);
+
 /**
  * Porządkuje program od AI: gotowe lekcje tylko z istniejących, bez powtórzeń i w swojej kolejności
  * (budują jedna na drugiej), nowe tematy z kompletnym opisem. Za krótki program = brak (zostaje stały kurs).
  */
-export function sanitizeSyllabus(raw: unknown, courseUnits: Unit[], now = Date.now()): LearningPlan['syllabus'] {
-  if (!Array.isArray(raw) || !courseUnits.length) return undefined;
+export function sanitizeSyllabus(raw: unknown, allUnits: Unit[], now = Date.now(), minLevel: Unit['level'] = 'A1'): LearningPlan['syllabus'] {
+  if (!Array.isArray(raw)) return undefined;
+  // gotowe lekcje i nowe tematy poniżej poziomu ucznia odpadają, nawet jeśli AI je wstawiło
+  const courseUnits = allUnits.filter((u) => atLeast(u.level, minLevel));
   const known = new Map(courseUnits.map((u, i) => [u.id, i]));
   const str = (x: unknown, max: number) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
   const tag = now.toString(36);
@@ -210,18 +232,19 @@ export function sanitizeSyllabus(raw: unknown, courseUnits: Unit[], now = Date.n
     const level = CEFR.includes(t?.level as Unit['level']) ? (t.level as Unit['level']) : null;
     const title = str(t?.title, 90);
     const brief = str(t?.brief, 700);
-    if (!level || !title || brief.length < 20) return;
+    if (!level || !title || brief.length < 20 || !atLeast(level, minLevel)) return;
     out.push({ id: `p${tag}-${i}`, week: 0, level, title, sub: str(t.sub, 140), brief });
   });
   // gotowe lekcje zachowują swoją wzajemną kolejność
   const slots = out.map((x, i) => (typeof x === 'string' ? i : -1)).filter((i) => i >= 0);
   const refs = slots.map((i) => out[i] as string).sort((a, b) => known.get(a)! - known.get(b)!);
   slots.forEach((slot, k) => (out[slot] = refs[k]));
-  // pierwsza lekcja musi być gotowa od razu, żeby nie czekać na AI po formularzu
+  // najlepiej, gdy pierwsza lekcja jest gotowa od razu: najwcześniejsza gotowa idzie na początek.
+  // Gdy na poziomie ucznia gotowych nie ma, pierwszą lekcję AI pisze na ekranie ładowania.
   if (typeof out[0] !== 'string') {
-    // najwcześniejsza gotowa lekcja z programu idzie na początek (kolejność gotowych zostaje zachowana)
     const k = out.findIndex((x) => typeof x === 'string');
-    out.unshift(k >= 0 ? out.splice(k, 1)[0] : courseUnits[0].id);
+    if (k >= 0) out.unshift(out.splice(k, 1)[0]);
+    else if (minLevel === 'A1' && courseUnits.length) out.unshift(courseUnits[0].id);
   }
   return out.length >= 6 ? out : undefined;
 }
@@ -236,23 +259,25 @@ export function resolveSyllabus(
   aiUnits: Unit[],
   P: Record<string, CardState>,
   minutes = 60,
-): { units: Unit[]; pending: RoadmapTopic[]; sequence: { unit?: Unit; topic?: RoadmapTopic }[] } {
+): { units: Unit[]; pending: RoadmapTopic[]; sequence: { unit?: Unit; topic?: RoadmapTopic; kept?: boolean }[] } {
   const byId = new Map([...courseUnits, ...aiUnits].map((u) => [u.id, u]));
   const inPlan = new Set(syllabus.map((x) => (typeof x === 'string' ? x : x.id)));
   const studied = (u: Unit) => Object.keys(P).some((id) => id.split(':')[1] === u.id);
   const kept = courseUnits.filter((u) => !inPlan.has(u.id) && studied(u));
   // lekcji tygodniowo: dzienny limit nowych kart (16 przy 60 min) × 7 dni / ok. 25 kart w lekcji
   const perWeek = Math.max(1, ((minutes / 60) * 16 * 7) / 25);
-  const sequence: { unit?: Unit; topic?: RoadmapTopic }[] = [];
-  [...kept.map((u) => u.id), ...syllabus].forEach((x, i) => {
+  const sequence: { unit?: Unit; topic?: RoadmapTopic; kept?: boolean }[] = [];
+  syllabus.forEach((x, i) => {
     const week = Math.floor(i / perWeek) + 1;
     const id = typeof x === 'string' ? x : x.id;
     const u = byId.get(id);
     if (u) sequence.push({ unit: { ...u, week } });
     else if (typeof x !== 'string') sequence.push({ topic: { ...x, week } });
   });
+  // zaczęte wcześniej lekcje spoza programu: na końcu, tylko żeby nie zgubić ich powtórek
+  kept.forEach((u) => sequence.push({ unit: u, kept: true }));
   const extra = aiUnits.filter((u) => !inPlan.has(u.id));
-  extra.forEach((u) => sequence.push({ unit: u }));
+  extra.forEach((u) => sequence.push({ unit: u, kept: true }));
   return {
     units: sequence.flatMap((x) => (x.unit ? [x.unit] : [])),
     pending: sequence.flatMap((x) => (x.topic ? [x.topic] : [])),

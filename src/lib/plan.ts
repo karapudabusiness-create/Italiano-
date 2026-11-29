@@ -1,7 +1,8 @@
-import { UNITS } from '../content/course';
+import { ROADMAP, UNITS } from '../content/course';
 import {
   FOCUS,
   LEVELS,
+  MIN_LESSON_LEVEL,
   STAGES,
   fallbackPlan,
   langLine,
@@ -46,11 +47,13 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).sli
  * Gdy coś zawiedzie, brakującą część uzupełnia plan zapasowy, a powód zostaje zapisany.
  */
 export async function generatePlan(prof: LearnerProfile): Promise<LearningPlan> {
-  if (!aiAvailable()) return { ...fallbackPlan(prof), reason: 'niezalogowany' };
+  const base = unitsForProfile(UNITS, prof);
+  const fb = () => fallbackPlan(prof, Date.now(), base, ROADMAP);
+  if (!aiAvailable()) return { ...fb(), reason: 'niezalogowany' };
+  const min = MIN_LESSON_LEVEL[prof.level];
   const today = new Date().toISOString().slice(0, 10);
   const stage = STAGES.find((s) => s.id === prof.stage);
   const answers = answersText(prof);
-  const base = unitsForProfile(UNITS, prof);
   const perWeek = Math.max(1, Math.round(((prof.minutes / 60) * 16 * 7) / 25));
   const end = prof.hasDeadline && prof.deadline ? `ostatni najpóźniej ${prof.deadline}` : 'rozłożone na najbliższe 6 miesięcy';
 
@@ -68,12 +71,12 @@ export async function generatePlan(prof: LearnerProfile): Promise<LearningPlan> 
     withTimeout(
       askJson<{ syllabus?: unknown }>(
         SYSTEM,
-        `Odpowiedzi ucznia:\n${answers}\n\nGotowe lekcje napisane i sprawdzone przez autora kursu (id [poziom] tytuł: zakres), w kolejności, w jakiej na siebie nachodzą:\n${units}\n\nUłóż PROGRAM KURSU pod tego ucznia: kolejne lekcje od pierwszej do osiągnięcia celu${prof.hasDeadline && stage ? ` (${stage.badge})` : ' (solidne B1)'}. Każda lekcja to albo gotowa lekcja (gdy jej zakres jest temu uczniowi potrzebny), albo nowy temat, który AI napisze od zera pod jego cel, sytuacje i zawód. Pomiń gotowe lekcje, które temu uczniowi nic nie dają${prof.level !== 'a0' ? ' albo są poniżej jego poziomu' : ''}. Gramatyka ma narastać logicznie, a słownictwo i sytuacje wynikać z opisu ucznia. Uczeń przerabia ok. ${perWeek} lekcji tygodniowo, więc dobierz liczbę lekcji (12–24) do terminu.\n\nZwróć JSON: {"syllabus":[{"unit":"id gotowej lekcji"},{"level":"A1|A2|B1|B2","title":"tytuł po włosku","sub":"opis po polsku, do 8 słów","brief":"po polsku, 1–2 zdania: gramatyka, przykładowe słownictwo i sytuacje z życia tego ucznia"}]}`,
+        `Odpowiedzi ucznia:\n${answers}\n\nGotowe lekcje napisane i sprawdzone przez autora kursu (id [poziom] tytuł: zakres), w kolejności, w jakiej na siebie nachodzą:\n${units}\n\nUłóż PROGRAM KURSU pod tego ucznia: kolejne lekcje od pierwszej do osiągnięcia celu${prof.hasDeadline && stage ? ` (${stage.badge})` : ' (solidne B1)'}. Każda lekcja to albo gotowa lekcja (gdy jej zakres jest temu uczniowi potrzebny), albo nowy temat, który AI napisze od zera pod jego cel, sytuacje i zawód. Pomiń gotowe lekcje, które temu uczniowi nic nie dają. WSZYSTKIE lekcje mają poziom co najmniej ${min}, bo uczeń już tyle umie: nie wstawiaj gotowych lekcji ani tematów poniżej ${min}.${min !== 'A1' ? ` Gramatykę z niższych poziomów powtarzaj tylko przy okazji w tematach ${min}.` : ''} Gramatyka ma narastać logicznie, a słownictwo i sytuacje wynikać z opisu ucznia. Uczeń przerabia ok. ${perWeek} lekcji tygodniowo, więc dobierz liczbę lekcji (12–24) do terminu.\n\nZwróć JSON: {"syllabus":[{"unit":"id gotowej lekcji"},{"level":"A1|A2|B1|B2","title":"tytuł po włosku","sub":"opis po polsku, do 8 słów","brief":"po polsku, 1–2 zdania: gramatyka, przykładowe słownictwo i sytuacje z życia tego ucznia"}]}`,
         { maxTokens: 3500, fast: true },
       ),
       CALL_TIMEOUT_MS,
     );
-  const toSyllabus = (r: { syllabus?: unknown }) => sanitizeSyllabus(r?.syllabus, base) ?? Promise.reject(new Error('za krótki program'));
+  const toSyllabus = (r: { syllabus?: unknown }) => sanitizeSyllabus(r?.syllabus, base, Date.now(), min) ?? Promise.reject(new Error('za krótki program'));
   // lista lekcji jest najważniejsza: przy błędzie jedna ponowna próba
   const syllabusJob = syllabusAsk()
     .then(toSyllabus)
@@ -84,12 +87,16 @@ export async function generatePlan(prof: LearnerProfile): Promise<LearningPlan> 
   let plan: LearningPlan;
   if (ov.status === 'fulfilled') {
     plan = sanitizePlan(ov.value, prof);
-    if (plan.fallback) reasons.push('opis: niepełna odpowiedź');
+    if (plan.fallback) {
+      plan = fb();
+      reasons.push('opis: niepełna odpowiedź');
+    }
   } else {
-    plan = fallbackPlan(prof);
+    plan = fb();
     reasons.push('opis: ' + errText(ov.reason));
   }
   if (sy.status === 'fulfilled') plan = { ...plan, syllabus: sy.value };
+  else if (!plan.syllabus) plan = { ...plan, ...(fb().syllabus ? { syllabus: fb().syllabus } : {}) };
   else reasons.push('program: ' + errText(sy.reason));
   return reasons.length ? { ...plan, reason: reasons.join('; ').slice(0, 300) } : plan;
 }

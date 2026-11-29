@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyProgress, mergeProgress } from './progress';
 import { applyProfile, fallbackPlan, resolveSyllabus, sanitizeSyllabus, knowsSpanish, profileStepValid, sanitizePlan, unitsForProfile, type LearnerProfile } from './profile';
 import { pickMode } from './session';
-import { UNITS } from '../content/course';
+import { ROADMAP, UNITS } from '../content/course';
 import { buildCatalog } from './catalog';
 
 const prof = (over: Partial<LearnerProfile> = {}): LearnerProfile => ({
@@ -105,8 +105,20 @@ describe('profil ucznia', () => {
     const written = { ...UNITS[0], id: 'p1', source: 'ai' as const };
     const P = { [`v:${UNITS[3].id}:0`]: {} } as never; // zaczęta lekcja spoza programu
     const r = resolveSyllabus([UNITS[0].id, t1, UNITS[2].id, t2], UNITS, [written], P, 60);
-    expect(r.units.map((u) => u.id)).toEqual([UNITS[3].id, UNITS[0].id, 'p1', UNITS[2].id]);
+    expect(r.units.map((u) => u.id)).toEqual([UNITS[0].id, 'p1', UNITS[2].id, UNITS[3].id]);
+    expect(r.sequence.find((x) => x.unit?.id === UNITS[3].id)?.kept).toBe(true);
     expect(r.pending.map((t) => t.id)).toEqual(['p2']);
-    expect(r.sequence.at(-1)?.topic?.id).toBe('p2');
+    expect(r.sequence.findIndex((x) => x.topic?.id === 'p2')).toBe(3);
+  });
+
+  it('poziom B1: żadnych lekcji poniżej B1, a bez AI program zapasowy też od B1', () => {
+    const topic = (level: string, t: string) => ({ level, title: t, sub: 's', brief: 'Gramatyka i słownictwo pod pracę w biurze, rozmowy z klientem.' });
+    const s = sanitizeSyllabus([{ unit: 'u01' }, { unit: 'u10' }, topic('A1', 'Ciao'), topic('B1', 'Il congiuntivo'), topic('B1', 'Riunioni'), topic('B2', 'Trattative'), topic('B1', 'Email'), topic('B1', 'Clienti'), topic('B1', 'Viaggi')], UNITS, 1, 'B1')!;
+    expect(s.every((x) => typeof x !== 'string')).toBe(true);
+    expect(s.map((x) => (x as { level: string }).level).every((l) => l === 'B1' || l === 'B2')).toBe(true);
+    const fb = fallbackPlan(prof({ level: 'b1' }), 1, UNITS, ROADMAP);
+    expect(fb.syllabus?.length).toBeGreaterThanOrEqual(3);
+    expect(fb.syllabus!.every((x) => typeof x !== 'string' && x.level === 'B1')).toBe(true);
+    expect(fallbackPlan(prof({ level: 'a0' }), 1, UNITS, ROADMAP).syllabus).toBeUndefined();
   });
 });

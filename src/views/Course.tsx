@@ -56,7 +56,7 @@ export function Course({ startUnit }: Props) {
       {pending.length > 0 && !aiAvailable() && <p className="muted small">Część lekcji pisze AI. Zaloguj się w zakładce Ustawienia, żeby z tego korzystać.</p>}
       {err && <p className="error">{err}</p>}
       <ol className="units">
-        {course.sequence.map(({ unit, topic }) => {
+        {course.sequence.map(({ unit, topic, kept }) => {
           if (topic) {
             const first = topic.id === pending[0]?.id;
             return (
@@ -88,7 +88,7 @@ export function Course({ startUnit }: Props) {
                   <b>{u.title}</b>
                   <span>{u.sub}</span>
                 </span>
-                <span className="lvl">{u.level}{u.source === 'ai' ? ' · AI' : ''}</span>
+                <span className="lvl">{u.level}{u.source === 'ai' ? ' · AI' : ''}{kept && u.source !== 'ai' ? ' · spoza programu' : ''}</span>
               </button>
               <div className="bar two">
                 <i className="seen" style={{ width: `${(s.seen / Math.max(1, s.total)) * 100}%` }} />
