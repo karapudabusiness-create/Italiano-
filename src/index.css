@@ -466,3 +466,5 @@ textarea { resize: vertical; }
 .onb-path-t b { font-size: 15px; }
 .onb-path-t small { font-size: 13px; color: var(--muted); }
 .onb-start { min-height: 52px; padding: 0 26px; font-size: 17px; flex-shrink: 0; }
+.onb-plan-help { min-height: 3em; }
+.onb-plan-foot { margin: auto 0 0; font-size: 13px; color: rgb(255 255 255 / .6); }

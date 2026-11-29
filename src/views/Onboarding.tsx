@@ -26,8 +26,16 @@ type Step = 'name' | 'goals' | 'description' | 'deadline' | 'stage' | 'level' | 
 const BASE: Step[] = ['name', 'goals', 'description', 'deadline', 'level', 'languages', 'minutes', 'focus'];
 const TOTAL = BASE.length;
 
-/** Ekran ładowania trwa co najmniej tyle, żeby dało się przeczytać kolejne kroki */
-const MIN_PLANNING_MS = 4000;
+/** Każdy krok ekranu ładowania jest widoczny co najmniej tyle (pierwszy dłużej, bo AI i tak pracuje) */
+const STEP_MS = [5000, 3200, 3200, 3200];
+/** Podpisy pod tytułem zmieniające się w trakcie układania programu */
+const PLAN_NOTES = [
+  'Czytamy Twój opis i cele.',
+  'Sprawdzamy, które gotowe lekcje są Ci potrzebne.',
+  'Dobieramy tematy do Twoich sytuacji.',
+  'Układamy gramatykę w logicznej kolejności.',
+  'Rozkładamy lekcje na tygodnie do Twojego terminu.',
+];
 /** Pierwsza lekcja pisana na ekranie ładowania: dłużej nie czekamy, dokończy się w tle */
 const FIRST_LESSON_MAX_MS = 100_000;
 const PLAN_STEPS = ['Analizujemy Twój cel i sytuacje', 'Układamy program kursu', 'Piszemy Twoją pierwszą lekcję', 'Ustalamy tempo i kamienie milowe'];
@@ -75,7 +83,9 @@ interface Props {
 export function Onboarding({ initial, onPlanning, onDone, onCancel }: Props) {
   const [d, setD] = useState<Partial<LearnerProfile>>(() => (initial ? { ...initial } : { goals: [], focus: [] }));
   const [i, setI] = useState(0);
-  const [phase, setPhase] = useState<'form' | 'plan' | 'lesson' | 'finish' | 'ready'>('form');
+  const [phase, setPhase] = useState<'form' | 'working' | 'ready'>('form');
+  /** ile kroków ekranu ładowania naprawdę się zakończyło */
+  const [real, setReal] = useState(0);
   const steps: Step[] = d.hasDeadline ? ['name', 'goals', 'description', 'deadline', 'stage', 'level', 'languages', 'minutes', 'focus'] : BASE;
   const step = steps[Math.min(i, steps.length - 1)];
   const num = BASE.indexOf(step === 'stage' ? 'deadline' : step) + 1;
@@ -109,17 +119,13 @@ export function Onboarding({ initial, onPlanning, onDone, onCancel }: Props) {
       focus: d.focus!,
     };
     onPlanning();
-    setPhase('plan');
+    setPhase('working');
     void (async () => {
-      const started = Date.now();
       const plan = await generatePlan(prof);
       updateProgress((p) => applyProfile(p, prof, plan));
-      setPhase('lesson');
+      setReal(2);
       await writeFirstLesson(plan, prof);
-      setPhase('finish');
-      const wait = MIN_PLANNING_MS - (Date.now() - started);
-      await new Promise((r) => setTimeout(r, Math.max(700, wait)));
-      setPhase('ready');
+      setReal(4); // tempo i kamienie milowe wynikają już z planu
     })();
   }
 
@@ -129,7 +135,7 @@ export function Onboarding({ initial, onPlanning, onDone, onCancel }: Props) {
   }
 
   if (phase === 'ready') return <Ready onStart={onDone} />;
-  if (phase !== 'form') return <Planning done={phase === 'plan' ? 0 : phase === 'lesson' ? 2 : 3} />;
+  if (phase === 'working') return <Planning real={real} onFinished={() => setPhase('ready')} />;
 
   return (
     <div className="onb">
@@ -365,20 +371,40 @@ function BigOption({ on, title, sub, onClick }: { on: boolean; title: string; su
   );
 }
 
-function Planning({ done }: { done: number }) {
-  // pierwszy krok zapala się po chwili, żeby od razu było widać ruch; reszta idzie za prawdziwą pracą
-  const [warm, setWarm] = useState(0);
+function Planning({ real, onFinished }: { real: number; onFinished: () => void }) {
+  // kroki przechodzą płynnie: każdy jest widoczny co najmniej przez chwilę, ale nie wyprzedza prawdziwej pracy
+  const [shown, setShown] = useState(0);
+  const [note, setNote] = useState(0);
+  const max = real === 0 ? 1 : real;
   useEffect(() => {
-    const t = window.setTimeout(() => setWarm(1), 1200);
+    if (shown >= PLAN_STEPS.length) {
+      const t = window.setTimeout(onFinished, 700);
+      return () => clearTimeout(t);
+    }
+    if (shown + 1 > max) return;
+    const t = window.setTimeout(() => setShown(shown + 1), STEP_MS[shown]);
     return () => clearTimeout(t);
+    // onFinished pochodzi z rodzica i nie zmienia sensu kroku
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, max]);
+  useEffect(() => {
+    const t = window.setInterval(() => setNote((n) => n + 1), 4000);
+    return () => clearInterval(t);
   }, []);
-  const shown = done === 0 ? warm : done;
+  const help =
+    shown <= 1
+      ? PLAN_NOTES[note % PLAN_NOTES.length]
+      : shown === 2
+        ? 'Piszemy lekcję pod Twoje sytuacje i sprawdzamy ją pod kątem błędów.'
+        : 'Ustalamy dzienne tempo i terminy kolejnych etapów.';
   return (
     <div className="onb-plan" aria-busy="true">
       <p className="onb-plan-brand">Parliamo</p>
       <div className="onb-spinner" aria-hidden="true" />
       <h1 className="onb-plan-title">Dobieramy program nauki dopasowany do Ciebie</h1>
-      <p className="onb-plan-help">To może potrwać do minuty. Program i pierwsza lekcja powstają specjalnie dla Ciebie.</p>
+      <p className="onb-plan-help" aria-live="polite">
+        {help}
+      </p>
       <ul className="onb-plan-steps">
         {PLAN_STEPS.map((s, k) => (
           <li key={s} className={k < shown ? 'done' : k === shown ? 'now' : ''}>
@@ -387,6 +413,7 @@ function Planning({ done }: { done: number }) {
           </li>
         ))}
       </ul>
+      <p className="onb-plan-foot">To może potrwać do minuty.</p>
     </div>
   );
 }

@@ -44,12 +44,12 @@ jobs:
             cat /tmp/out.json; echo
             if [ "$code" -ge 300 ]; then echo "::error::Migracja $f nie powiodła się ($code)"; exit 1; fi
           done
-      - name: Diagnostics (nagrania wymowy wg dostawcy i głosu)
+      - name: Diagnostics (programy nauki, tylko liczby)
         if: steps.tok.outputs.skip != 'true'
         env:
           TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          q="select split_part(name,'/',1) as dostawca, split_part(name,'/',2) as glos, count(*) as pliki, max(created_at) as ostatni from storage.objects where bucket_id='tts' group by 1,2 order by 4 desc limit 15"
+          q="select (data->'profile') is not null as profil, (data->'plan'->>'fallback') as zapasowy, jsonb_array_length(coalesce(data->'plan'->'syllabus','[]'::jsonb)) as lekcje, (select count(*) from jsonb_array_elements(coalesce(data->'plan'->'syllabus','[]'::jsonb)) e where jsonb_typeof(e)='object') as tematy_ai, (select count(*) from jsonb_array_elements(coalesce(data->'aiUnits','[]'::jsonb)) u where u->>'id' like 'p%') as napisane, updated_at from public.progress order by updated_at desc limit 5"
           curl -s -X POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
             -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg q "$q" '{query:$q}')" | jq -c '.[]' || true
       - uses: actions/setup-node@v4
