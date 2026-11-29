@@ -64,9 +64,31 @@ Deno.serve(async (req) => {
     const ek = Deno.env.get('ELEVENLABS_API_KEY');
     const gk = Deno.env.get('GOOGLE_TTS_API_KEY');
     const check = async (url: string, init?: RequestInit) => (await fetch(url, init).catch(() => null))?.status ?? 0;
+    // próbna synteza ElevenLabs (2 znaki, najwyżej raz na 10 minut, żeby nie dało się tym zużywać limitu)
+    let elevenTts: unknown = 'pominięto';
+    if (ek) {
+      const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+      const { data: last } = await admin.from('app_config').select('value').eq('key', 'tts_health_at').maybeSingle();
+      if (!last || Date.now() - Number(last.value) > 10 * 60_000) {
+        await admin.from('app_config').upsert({ key: 'tts_health_at', value: String(Date.now()) });
+        try {
+          const v = (await elevenVoices(ek))[0]?.id;
+          const r = await fetch(`${ELEVEN}/text-to-speech/${v}?output_format=mp3_22050_32`, {
+            method: 'POST',
+            headers: { 'xi-api-key': ek, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: 'Sì', model_id: ELEVEN_MODEL, language_code: 'it' }),
+          });
+          const detail = r.ok ? null : await r.json().catch(() => null);
+          elevenTts = { status: r.status, model: ELEVEN_MODEL, error: detail?.detail?.status ?? detail?.detail?.message ?? detail?.detail ?? null };
+        } catch (e) {
+          elevenTts = { error: String(e) };
+        }
+      } else elevenTts = 'pominięto (test był niedawno)';
+    }
     return json(200, {
       eleven_voices: ek ? await check(`${ELEVEN}/voices`, { headers: { 'xi-api-key': ek } }) : 'brak klucza',
       eleven_usage: ek ? await check(`${ELEVEN}/user/subscription`, { headers: { 'xi-api-key': ek } }) : 'brak klucza',
+      eleven_tts: elevenTts,
       google: gk ? await check(`https://texttospeech.googleapis.com/v1/voices?languageCode=it-IT&key=${gk}`) : 'brak klucza',
     });
   }
