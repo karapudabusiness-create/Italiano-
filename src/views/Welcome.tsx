@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { MIN_AGE, PRIVACY_URL, PRIVACY_VERSION, consentPending, markConsentPending } from '../lib/consent';
-import { getState } from '../lib/store';
+import { MIN_AGE, PRIVACY_URL, markConsentPending } from '../lib/consent';
 import { supabase } from '../lib/supabase';
 
 type Mode = 'in' | 'up' | 'reset' | 'sent';
@@ -32,8 +31,11 @@ const Icon = ({ d, size = 22 }: { d: React.ReactNode; size?: number }) => (
 /** Ekran startowy: logowanie, zakładanie konta, reset hasła albo nauka bez konta (tylko na tym urządzeniu) */
 export function Welcome({ onSkip }: { onSkip: () => void }) {
   const [mode, setMode] = useState<Mode>('in');
-  // zgoda już raz zaznaczona na tym urządzeniu nie wymaga ponownego klikania
-  const [ok, setOk] = useState(() => consentPending() || getState().progress.consent?.version === PRIVACY_VERSION);
+  // zgoda zawsze domyślnie odznaczona: każdy zaznacza ją sam (stara, niezaznaczona tu zgoda nie przechodzi dalej)
+  const [ok, setOk] = useState(() => {
+    markConsentPending(false);
+    return false;
+  });
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');

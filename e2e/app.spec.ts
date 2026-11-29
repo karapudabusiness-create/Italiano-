@@ -14,6 +14,9 @@ async function openApp(page: Page, hash = '') {
   await expect(page.getByRole('heading', { name: 'Parliamo', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Zaloguj przez Google' })).toBeVisible();
   await page.getByRole('button', { name: 'Kontynuuj bez logowania' }).click();
+  // zgoda jest domyślnie odznaczona: zaznaczamy ją przy wejściu bez konta
+  await page.getByLabel(/Akceptuję politykę prywatności/).check();
+  await page.getByRole('button', { name: 'Kontynuuj bez logowania' }).click();
 }
 
 function trackErrors(page: Page) {
