@@ -286,8 +286,9 @@ function Speaker({ text, rate, big }: { text: string; rate: number; big?: boolea
       </svg>
       {phase !== 'idle' && (
         <svg className="spk-ring" viewBox="0 0 100 100" aria-hidden="true">
-          <circle className="spk-track" cx="50" cy="50" r="47" />
-          <circle className="spk-fill" cx="50" cy="50" r="47" pathLength="100" strokeDasharray={`${(phase === 'playing' ? 1 : progress) * 100} 100`} transform="rotate(-90 50 50)" />
+          {/* obwódka wewnątrz kółka, przy samym brzegu: promień = połowa minus pół grubości linii */}
+          <circle className="spk-track" cx="50" cy="50" r={big ? 47.5 : 45.5} strokeWidth={big ? 5 : 9} />
+          <circle className="spk-fill" cx="50" cy="50" r={big ? 47.5 : 45.5} strokeWidth={big ? 5 : 9} pathLength="100" strokeDasharray={`${(phase === 'playing' ? 1 : progress) * 100} 100`} transform="rotate(-90 50 50)" />
         </svg>
       )}
     </button>

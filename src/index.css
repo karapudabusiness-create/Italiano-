@@ -469,9 +469,8 @@ textarea { resize: vertical; }
 .onb-plan-help { min-height: 3em; }
 .onb-plan-foot { margin: auto 0 0; font-size: 13px; color: rgb(255 255 255 / .6); }
 /* głośnik: żółta obwódka postępu ładowania (od góry, zgodnie z zegarem) i mówienia (pełne koło) */
-.spk-ring { position: absolute; top: -6px; left: -6px; width: calc(100% + 12px); height: calc(100% + 12px); max-width: none; pointer-events: none; overflow: visible; }
-.spk-ring circle { fill: none; stroke-width: 6; }
-.speaker.big .spk-ring circle { stroke-width: 4; }
+.spk-ring { position: absolute; top: 0; left: 0; width: 100%; height: 100%; max-width: none; pointer-events: none; }
+.spk-ring circle { fill: none; }
 .spk-track { stroke: rgb(245 197 24 / .22); }
 .spk-fill { stroke: var(--lemon); stroke-linecap: round; transition: stroke-dasharray .12s linear; }
 .speaker.playing .spk-fill { stroke-linecap: butt; }
