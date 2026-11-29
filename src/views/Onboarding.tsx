@@ -413,7 +413,7 @@ function Planning({ real, onFinished }: { real: number; onFinished: () => void }
           </li>
         ))}
       </ul>
-      <p className="onb-plan-foot">To może potrwać do minuty.</p>
+      <p className="onb-plan-foot">To zajmie tylko chwilę.</p>
     </div>
   );
 }
