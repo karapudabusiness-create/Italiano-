@@ -9,6 +9,8 @@ import { Onboarding } from './views/Onboarding';
 import { useCourse } from './lib/useCourse';
 import { useAutoWriteNext } from './views/aiTasks';
 import { aiAvailable } from './lib/ai';
+import { reviewDue, runWeeklyReview } from './lib/review';
+import { logVisit } from './lib/visits';
 
 /** Minimalny czas ekranu ładowania od otwarcia aplikacji (ms) */
 const SPLASH_MS = 1200;
@@ -38,6 +40,7 @@ interface Active {
   unitId?: string;
   tasks?: Task[];
   weakIds?: string[];
+  milestone?: string;
   key: number;
 }
 
@@ -78,6 +81,11 @@ export default function App() {
   const [redo, setRedo] = useState(false);
   // formularz zostaje na ekranie od ułożenia profilu aż do „Zaczynamy” na ekranie z gotowym programem
   const [onboarding, setOnboarding] = useState(false);
+
+  // statystyki odwiedzin: raz na otwarcie, gdy wiadomo już, czy użytkownik jest zalogowany
+  useEffect(() => {
+    if (authReady) logVisit();
+  }, [authReady]);
 
   // otwarta sesja zakrywa cały ekran: strona pod spodem nie przewija się (i nie pokazuje paska przewijania)
   useEffect(() => {
@@ -124,7 +132,7 @@ export default function App() {
       <AutoWrite />
       <main>
         <Suspense fallback={<Loading />}>
-        {tab === 'oggi' && <Today start={(k) => start(k)} openAi={() => setTab('ai')} />}
+        {tab === 'oggi' && <Today start={(k) => start(k)} openAi={() => setTab('ai')} startExam={(tasks, milestone) => setActive({ kind: 'milestone', tasks, milestone, key: Date.now() })} />}
         {tab === 'corso' && <Course startUnit={(u) => start('new', u)} />}
         {tab === 'ai' && <Ai startDrill={(t) => start('weak', undefined, t)} />}
         {tab === 'progressi' && <Stats start={(k) => start(k)} trainIds={(ids) => start('weak', undefined, undefined, ids)} />}
@@ -164,6 +172,7 @@ export default function App() {
             unitId={active.unitId}
             presetTasks={active.tasks}
             weakIds={active.weakIds}
+            milestone={active.milestone}
             onClose={() => setActive(null)}
             onStart={(k) => start(k)}
             onOpenAi={() => {
@@ -181,5 +190,14 @@ export default function App() {
 function AutoWrite() {
   const course = useCourse();
   useAutoWriteNext(course, aiAvailable());
+  // cotygodniowy przegląd AI: raz na otwarcie aplikacji sprawdza, czy minął tydzień od poprzedniego
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (aiAvailable() && reviewDue()) void runWeeklyReview(course);
+    }, 4000);
+    return () => clearTimeout(t);
+    // wystarczy przy starcie; course zmienia się po każdej odpowiedzi
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return null;
 }

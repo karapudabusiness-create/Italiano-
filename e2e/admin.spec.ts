@@ -20,10 +20,14 @@ test('administrator widzi kartę panelu i statystyki', async ({ page }) => {
   await mockBackend(page, () => ({}));
   await page.route(/rest\/v1\/rpc\/is_admin/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: 'true' }));
   await page.route(/rest\/v1\/rpc\/admin_stats/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(STATS) }));
+  const days = Array.from({ length: 14 }, (_, i) => ({ day: new Date(Date.now() - (13 - i) * 86_400_000).toISOString().slice(0, 10), visitors: i % 4, opens: i % 6 }));
+  await page.route(/rest\/v1\/rpc\/admin_visits/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ today: 3, visitors7: 9, visitors30: 21, opens7: 40, guests7: 2, daily: days }) }));
   await page.goto('./');
   await page.getByRole('button', { name: 'Ustawienia', exact: true }).click();
   await page.getByRole('button', { name: 'Otwórz panel administratora' }).click();
   await expect(page.getByRole('heading', { name: 'Pannello' })).toBeVisible();
+  await expect(page.getByText('Odwiedziny · unikalne urządzenia')).toBeVisible();
+  await expect(page.getByText('otwarć w 7 dni')).toBeVisible();
   await expect(page.getByText('kont (+2 w 7 dni)')).toBeVisible();
   await expect(page.getByText('kolega@example.com')).toBeVisible();
   await page.getByPlaceholder('Szukaj po e-mailu').fill('kolega');

@@ -16,6 +16,8 @@ import type { ActivityKind } from '../engine/progress';
 import { Note } from '../components/Note';
 import { TEMP_CARDS } from './aiTasks';
 import { EmptyState } from './EmptyState';
+import { saveMilestoneResult } from '../lib/review';
+import { PASS_SCORE } from '../engine/profile';
 
 interface Props {
   kind: SessionKind;
@@ -26,9 +28,11 @@ interface Props {
   /** pusta sesja podsuwa inną: powtórki, trudne słowa, nową lekcję */
   onStart?: (k: SessionKind) => void;
   onOpenAi?: () => void;
+  /** mini egzamin do kamienia milowego: jego klucz, żeby zapisać wynik */
+  milestone?: string;
 }
 
-const ACT: Record<SessionKind, ActivityKind> = { rev: 'rev', new: 'new', quick: 'quick', weak: 'rev', test: 'rev', placement: 'new' };
+const ACT: Record<SessionKind, ActivityKind> = { rev: 'rev', new: 'new', quick: 'quick', weak: 'rev', test: 'rev', placement: 'new', milestone: 'ai' };
 const TITLE: Record<SessionKind, string> = {
   rev: 'Powtórki',
   new: 'Nowa lekcja',
@@ -36,6 +40,7 @@ const TITLE: Record<SessionKind, string> = {
   weak: 'Słabe punkty',
   test: 'Test tygodniowy',
   placement: 'Test na start',
+  milestone: 'Kamień milowy',
 };
 
 export interface Answer extends CheckResult {
@@ -44,7 +49,7 @@ export interface Answer extends CheckResult {
   words?: { w: string; ok: boolean }[];
 }
 
-export function SessionView({ kind, unitId, presetTasks, weakIds, onClose, onStart, onOpenAi }: Props) {
+export function SessionView({ kind, unitId, presetTasks, weakIds, onClose, onStart, onOpenAi, milestone }: Props) {
   const course = useCourse();
   const focus = useApp((s) => s.progress.profile?.focus);
   const caps = useMemo(() => ({ tts: ttsSupported(), focus }), [focus]);
@@ -215,6 +220,7 @@ export function SessionView({ kind, unitId, presetTasks, weakIds, onClose, onSta
         minutes={Math.round((Date.now() - started.current) / 60000)}
         onClose={onClose}
         cards={course.cards}
+        milestone={milestone}
       />
     );
   }
@@ -726,7 +732,7 @@ function Feedback({ a, card, rate, unitTitles, cards }: { a: Answer; card: Card;
   );
 }
 
-function Summary({ kind, stats, empty, minutes, onClose, cards }: { kind: SessionKind; stats: { n: number; ok: number; tags: Partial<Record<ErrorTag, number>>; wrong: string[]; results: { id: string; ok: boolean }[] }; empty: boolean; minutes: number; onClose: () => void; cards: Map<string, Card> }) {
+function Summary({ kind, stats, empty, minutes, onClose, cards, milestone }: { milestone?: string; kind: SessionKind; stats: { n: number; ok: number; tags: Partial<Record<ErrorTag, number>>; wrong: string[]; results: { id: string; ok: boolean }[] }; empty: boolean; minutes: number; onClose: () => void; cards: Map<string, Card> }) {
   const [placement, setPlacement] = useState<{ knownUnits: string[]; markedCards: number } | null>(null);
   const acc = stats.n ? stats.ok / stats.n : 0;
   const saved = useRef(false);
@@ -739,6 +745,11 @@ function Summary({ kind, stats, empty, minutes, onClose, cards }: { kind: Sessio
     });
     setPlacement(out);
   }, [kind, stats.results, cards]);
+  useEffect(() => {
+    if (kind !== 'milestone' || !milestone || saved.current || !stats.n) return;
+    saved.current = true;
+    saveMilestoneResult(milestone, acc);
+  }, [kind, milestone, acc, stats.n]);
   useEffect(() => {
     if (kind !== 'test' || saved.current || !stats.n) return;
     saved.current = true;
@@ -791,6 +802,20 @@ function Summary({ kind, stats, empty, minutes, onClose, cards }: { kind: Sessio
                   </p>
                 ) : (
                   <p>Zaczynamy od podstaw. {placement.markedCards ? `Trafione karty (${placement.markedCards}) pomijam przy wprowadzaniu.` : ''}</p>
+                )}
+              </div>
+            )}
+            {kind === 'milestone' && milestone && (
+              <div className={'card milestone-result ' + (acc >= PASS_SCORE ? 'pass' : 'fail')}>
+                <p className="eyebrow">{milestone.split('|').slice(1).join('|')}</p>
+                {acc >= PASS_SCORE ? (
+                  <p>
+                    <b>Kamień milowy zaliczony.</b> Ten etap masz za sobą, a kolejny czeka w Twoim programie.
+                  </p>
+                ) : (
+                  <p>
+                    <b>Jeszcze nie tym razem.</b> Do zaliczenia potrzeba {Math.round(PASS_SCORE * 100)}%. Powtórz trudne słowa i spróbuj ponownie za kilka dni.
+                  </p>
                 )}
               </div>
             )}

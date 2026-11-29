@@ -64,3 +64,20 @@ export async function fetchAdminStats(): Promise<AdminStats> {
   if (error) throw new Error(error.code === '42501' || /forbidden/.test(error.message) ? 'Brak dostępu.' : error.message);
   return data as AdminStats;
 }
+
+export interface AdminVisits {
+  today: number;
+  visitors7: number;
+  visitors30: number;
+  opens7: number;
+  guests7: number;
+  daily: { day: string; visitors: number; opens: number }[];
+}
+
+/** Odwiedziny aplikacji (unikalne urządzenia i otwarcia) — tylko dla administratora */
+export async function fetchAdminVisits(): Promise<AdminVisits> {
+  if (!supabase) throw new Error('Chmura nie jest skonfigurowana.');
+  const { data, error } = await supabase.rpc('admin_visits');
+  if (error) throw new Error(error.code === '42501' || /forbidden/.test(error.message) ? 'Brak dostępu.' : error.message);
+  return data as AdminVisits;
+}

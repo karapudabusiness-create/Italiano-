@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchAdminStats, type AdminStats, type AdminUser } from '../lib/admin';
+import { fetchAdminStats, fetchAdminVisits, type AdminStats, type AdminUser, type AdminVisits } from '../lib/admin';
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) : '—');
 const daysAgo = (s: string | null) => {
@@ -11,6 +11,7 @@ const daysAgo = (s: string | null) => {
 /** Panel administratora — dane przychodzą z funkcji admin_stats, którą serwer wykonuje tylko dla administratora */
 export function Admin({ onClose }: { onClose: () => void }) {
   const [stats, setStats] = useState<AdminStats | null>(null);
+  const [visits, setVisits] = useState<AdminVisits | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState('');
@@ -21,6 +22,8 @@ export function Admin({ onClose }: { onClose: () => void }) {
     setErr(null);
     try {
       setStats(await fetchAdminStats());
+      // odwiedziny osobno: brak tabeli (np. przed migracją) nie psuje reszty panelu
+      setVisits(await fetchAdminVisits().catch(() => null));
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Błąd');
     } finally {
@@ -63,6 +66,8 @@ export function Admin({ onClose }: { onClose: () => void }) {
   const t = stats?.totals;
   const maxActive = Math.max(1, ...(stats?.daily ?? []).map((d) => d.active));
   const maxMin = Math.max(1, ...(stats?.daily ?? []).map((d) => d.minutes));
+  const maxVisitors = Math.max(1, ...(visits?.daily ?? []).map((d) => d.visitors));
+  const maxOpens = Math.max(1, ...(visits?.daily ?? []).map((d) => d.opens));
 
   return (
     <div className="view admin">
@@ -133,6 +138,51 @@ export function Admin({ onClose }: { onClose: () => void }) {
           </div>
           <p className="small muted">
             <span className="dot a" /> aktywni użytkownicy (liczba nad słupkiem) <span className="dot m" /> minuty nauki
+          </p>
+        </section>
+      )}
+
+      {visits && (
+        <section className="card">
+          <p className="eyebrow">Odwiedziny · unikalne urządzenia</p>
+          <div className="kpis admin-kpis">
+            <div>
+              <b>{visits.today}</b>
+              <span>dziś</span>
+            </div>
+            <div>
+              <b>{visits.visitors7}</b>
+              <span>7 dni</span>
+            </div>
+            <div>
+              <b>{visits.visitors30}</b>
+              <span>30 dni</span>
+            </div>
+            <div>
+              <b>{visits.opens7}</b>
+              <span>otwarć w 7 dni</span>
+            </div>
+          </div>
+          <div className="admin-chart">
+            {visits.daily.map((d) => (
+              <div key={d.day} className="ac-col" title={`${d.day}: ${d.visitors} urządzeń, ${d.opens} otwarć`}>
+                <span className="col-v">{d.visitors || ''}</span>
+                <div className="ac-bars">
+                  <i className="ac-a" style={{ height: `${(d.visitors / maxVisitors) * 100}%` }} />
+                  <i className="ac-m" style={{ height: `${(d.opens / maxOpens) * 100}%` }} />
+                </div>
+                <span className="col-l">{new Date(d.day + 'T12:00:00').getDate()}</span>
+              </div>
+            ))}
+          </div>
+          <p className="small muted">
+            <span className="dot a" /> urządzenia (liczba nad słupkiem) <span className="dot m" /> otwarcia aplikacji · w tym {visits.guests7} bez logowania w 7 dni
+          </p>
+          <p className="small muted">
+            Szczegóły (kraje, urządzenia, źródła wejść):{' '}
+            <a href="https://vercel.com/dashboard" target="_blank" rel="noreferrer">
+              Vercel → projekt parliamo1 → Analytics
+            </a>
           </p>
         </section>
       )}

@@ -9,6 +9,9 @@ import { useIsAdmin } from '../lib/admin';
 import { deleteAccount } from '../lib/account';
 import { defaultWeeklyGoals } from '../engine/stats';
 import { FOCUS, LEVELS, STAGES, knowsSpanish, langLine } from '../engine/profile';
+import { runWeeklyReview } from '../lib/review';
+import { aiAvailable } from '../lib/ai';
+import { useCourse } from '../lib/useCourse';
 
 /** Zakładka Ustawienia: konto, przypomnienia, cele i głos, kopia zapasowa */
 export function SettingsView({ openAdmin, editProfile }: { openAdmin: () => void; editProfile: () => void }) {
@@ -45,7 +48,18 @@ export function SettingsView({ openAdmin, editProfile }: { openAdmin: () => void
 function ProfileCard({ edit }: { edit: () => void }) {
   const prof = useApp((s) => s.progress.profile);
   const plan = useApp((s) => s.progress.plan);
+  const course = useCourse();
+  const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState(false);
   if (!prof) return null;
+  const last = plan?.reviews?.at(-1);
+  async function reviewNow() {
+    setReviewing(true);
+    setReviewMsg(null);
+    const ok = await runWeeklyReview(course);
+    setReviewing(false);
+    setReviewMsg(ok ? 'Gotowe: podsumowanie czeka na ekranie Dziś.' : 'Nie udało się zrobić przeglądu. Spróbuj za chwilę.');
+  }
   const stage = STAGES.find((x) => x.id === prof.stage);
   const level = LEVELS.find((x) => x.id === prof.level);
   return (
@@ -64,6 +78,15 @@ function ProfileCard({ edit }: { edit: () => void }) {
         <dt>Dziennie</dt>
         <dd>{prof.minutes} min · {prof.focus.map((f) => FOCUS.find((x) => x.id === f)?.label.toLowerCase()).join(', ')}</dd>
       </dl>
+      <p className="small muted">
+        {last ? `Ostatni przegląd tygodnia: ${new Date(last.at).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })}. ` : ''}AI co tydzień ocenia Twoje wyniki i poprawia dalszą część programu.
+      </p>
+      {aiAvailable() && (
+        <button className="btn ghost" disabled={reviewing} onClick={reviewNow}>
+          {reviewing ? 'AI przegląda Twój tydzień…' : 'Zrób przegląd tygodnia teraz'}
+        </button>
+      )}
+      {reviewMsg && <p className="small">{reviewMsg}</p>}
       <button className="btn" onClick={edit}>
         Zmień odpowiedzi i ułóż program od nowa
       </button>

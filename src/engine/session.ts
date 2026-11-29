@@ -34,7 +34,7 @@ export interface Task {
   retry?: number;
 }
 
-export type SessionKind = 'rev' | 'new' | 'quick' | 'weak' | 'test' | 'placement';
+export type SessionKind = 'rev' | 'new' | 'quick' | 'weak' | 'test' | 'placement' | 'milestone';
 
 export interface Caps {
   tts: boolean;

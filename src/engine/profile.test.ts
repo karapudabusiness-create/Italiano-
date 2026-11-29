@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyProgress, mergeProgress } from './progress';
-import { applyProfile, fallbackPlan, resolveSyllabus, sanitizeSyllabus, knowsSpanish, profileStepValid, sanitizePlan, unitsForProfile, type LearnerProfile } from './profile';
+import { applyProfile, applyReview, splitSyllabus, fallbackPlan, resolveSyllabus, sanitizeSyllabus, knowsSpanish, profileStepValid, sanitizePlan, unitsForProfile, type LearnerProfile } from './profile';
 import { pickMode } from './session';
 import { ROADMAP, UNITS } from '../content/course';
 import { buildCatalog } from './catalog';
@@ -120,5 +120,20 @@ describe('profil ucznia', () => {
     expect(fb.syllabus?.length).toBeGreaterThanOrEqual(3);
     expect(fb.syllabus!.every((x) => typeof x !== 'string' && x.level === 'B1')).toBe(true);
     expect(fallbackPlan(prof({ level: 'a0' }), 1, UNITS, ROADMAP).syllabus).toBeUndefined();
+  });
+
+  it('przegląd tygodnia zmienia tylko dalszą, nieruszoną część programu', () => {
+    const t = (id: string, title: string) => ({ id, week: 0, level: 'A1' as const, title, sub: '', brief: 'Gramatyka i słownictwo pod rozmowy w pracy.' });
+    const syllabus = ['u01', t('p1', 'Al lavoro'), 'u03', t('p2', 'Riunioni'), t('p3', 'Clienti')];
+    const written = [{ ...UNITS[0], id: 'p1', source: 'ai' as const }];
+    const P = { 'v:u03:0': {} } as never; // u03 zaczęta
+    expect(splitSyllabus(syllabus, written, P).rest.map((x) => (typeof x === 'string' ? x : x.id))).toEqual(['p2', 'p3']);
+    const plan = { ...fallbackPlan(prof()), syllabus };
+    const brief = 'Powtórka przyimków i nowe słownictwo do maili w pracy.';
+    const next = applyReview(plan, { summary: 'Dobry tydzień.', changes: ['Dokładam przyimki'], upcoming: [{ unit: 'u01' }, { level: 'A1', title: 'Le preposizioni', sub: 'x', brief }, { level: 'A2', title: 'Email', sub: 'x', brief }] }, UNITS, written, P, 'A1', 5)!;
+    expect(next.syllabus!.slice(0, 3)).toEqual(syllabus.slice(0, 3)); // ruszona część bez zmian
+    expect(next.syllabus!.slice(3).map((x) => (typeof x === 'string' ? x : x.title))).toEqual(['Le preposizioni', 'Email']); // u01 już było
+    expect(next.reviews?.at(-1)?.changes).toEqual(['Dokładam przyimki']);
+    expect(applyReview(plan, { summary: '' }, UNITS, written, P, 'A1')).toBeNull();
   });
 });

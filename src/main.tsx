@@ -4,6 +4,10 @@ import './index.css';
 import App from './App';
 import { initAuth } from './lib/store';
 import { registerSW } from 'virtual:pwa-register';
+import { inject } from '@vercel/analytics';
+
+// Vercel Analytics tylko na adresie z Vercela (nie w testach ani w podglądzie lokalnym)
+if (location.hostname.endsWith('.vercel.app')) inject();
 
 // Aktualizacje: nowa wersja instaluje się w tle i przeładowuje aplikację.
 // Na telefonie aplikacja długo siedzi w pamięci, więc sprawdzamy nowe wersje przy każdym powrocie i co godzinę.

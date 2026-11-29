@@ -485,3 +485,10 @@ textarea { resize: vertical; }
 .empty-spinner { width: 48px; height: 48px; margin: 6px auto 0; border-radius: 50%; border: 5px solid rgb(245 197 24 / .25); border-top-color: var(--lemon); animation: onb-spin 1s linear infinite; }
 html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 .sess-body { overscroll-behavior: contain; }
+.milestones li .btn { align-self: flex-start; margin-top: 6px; }
+.milestones li.passed { border-left-color: var(--ok, #1f7a4d); }
+.milestones li.passed span { color: var(--ok, #1f7a4d); }
+.review-card { border-left: 4px solid var(--lemon); }
+.review-changes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.milestone-result.pass { background: light-dark(#e6f4ec, #16352a); }
+.milestone-result.fail { background: light-dark(#fdf2d6, #3a3214); }

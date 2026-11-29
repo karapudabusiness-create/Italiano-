@@ -19,6 +19,23 @@ export interface LearnerProfile {
   focus: FocusId[];
 }
 
+/** Kamień milowy planu; result = wynik mini egzaminu (zaliczony od PASS_SCORE) */
+export interface Milestone {
+  title: string;
+  by: string;
+  result?: { at: number; score: number };
+}
+export const PASS_SCORE = 0.7;
+
+/** Cotygodniowy przegląd postępów przez AI */
+export interface WeeklyReview {
+  at: number;
+  summary: string;
+  changes: string[];
+  /** uczeń przeczytał przegląd (karta na ekranie Dziś znika) */
+  seen?: boolean;
+}
+
 /** Program nauki ułożony przez AI na podstawie odpowiedzi */
 export interface LearningPlan {
   at: number;
@@ -26,7 +43,7 @@ export interface LearningPlan {
   summary: string;
   /** opis ucznia dołączany do wszystkich promptów AI */
   note: string;
-  milestones: { title: string; by: string }[];
+  milestones: Milestone[];
   /** sytuacje do rozmów na żywo, po polsku */
   scenarios: string[];
   /**
@@ -39,6 +56,10 @@ export interface LearningPlan {
   fallback?: boolean;
   /** dlaczego część planu pochodzi z planu zapasowego (diagnostyka) */
   reason?: string;
+  /** cotygodniowe przeglądy AI, najnowszy na końcu */
+  reviews?: WeeklyReview[];
+  /** kiedy był ostatni przegląd (albo próba przeglądu) */
+  reviewedAt?: number;
 }
 
 export const GOALS = [
@@ -210,10 +231,17 @@ export const atLeast = (lvl: Unit['level'], min: Unit['level']) => CEFR.indexOf(
  * Porządkuje program od AI: gotowe lekcje tylko z istniejących, bez powtórzeń i w swojej kolejności
  * (budują jedna na drugiej), nowe tematy z kompletnym opisem. Za krótki program = brak (zostaje stały kurs).
  */
-export function sanitizeSyllabus(raw: unknown, allUnits: Unit[], now = Date.now(), minLevel: Unit['level'] = 'A1'): LearningPlan['syllabus'] {
+export function sanitizeSyllabus(
+  raw: unknown,
+  allUnits: Unit[],
+  now = Date.now(),
+  minLevel: Unit['level'] = 'A1',
+  /** tail: dalsza część istniejącego programu (bez reguły pierwszej lekcji, wystarczą 2 pozycje); exclude: lekcje już w programie */
+  opts: { tail?: boolean; exclude?: Set<string> } = {},
+): LearningPlan['syllabus'] {
   if (!Array.isArray(raw)) return undefined;
   // gotowe lekcje i nowe tematy poniżej poziomu ucznia odpadają, nawet jeśli AI je wstawiło
-  const courseUnits = allUnits.filter((u) => atLeast(u.level, minLevel));
+  const courseUnits = allUnits.filter((u) => atLeast(u.level, minLevel) && !opts.exclude?.has(u.id));
   const known = new Map(courseUnits.map((u, i) => [u.id, i]));
   const str = (x: unknown, max: number) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
   const tag = now.toString(36);
@@ -241,6 +269,7 @@ export function sanitizeSyllabus(raw: unknown, allUnits: Unit[], now = Date.now(
   slots.forEach((slot, k) => (out[slot] = refs[k]));
   // najlepiej, gdy pierwsza lekcja jest gotowa od razu: najwcześniejsza gotowa idzie na początek.
   // Gdy na poziomie ucznia gotowych nie ma, pierwszą lekcję AI pisze na ekranie ładowania.
+  if (opts.tail) return out.length >= 2 ? out : undefined;
   if (typeof out[0] !== 'string') {
     const k = out.findIndex((x) => typeof x === 'string');
     if (k >= 0) out.unshift(out.splice(k, 1)[0]);
@@ -309,4 +338,43 @@ export function profileStepValid(step: string, d: Partial<LearnerProfile>): bool
     default:
       return false;
   }
+}
+
+/**
+ * Dzieli program na część już ruszoną (napisane lub zaczęte lekcje — tych przegląd nie zmienia)
+ * i dalszą, którą przegląd może ułożyć od nowa.
+ */
+export function splitSyllabus(syllabus: NonNullable<LearningPlan['syllabus']>, aiUnits: Unit[], P: Record<string, CardState>) {
+  const written = new Set(aiUnits.map((u) => u.id));
+  const started = new Set(Object.keys(P).map((id) => id.split(':')[1]));
+  let last = -1;
+  syllabus.forEach((x, i) => {
+    const id = typeof x === 'string' ? x : x.id;
+    if (written.has(id) || started.has(id)) last = i;
+  });
+  return { done: syllabus.slice(0, last + 1), rest: syllabus.slice(last + 1) };
+}
+
+/** Wynik przeglądu: nowa dalsza część programu (gdy AI podało sensowną), reszta bez zmian */
+export function applyReview(
+  plan: LearningPlan,
+  review: { summary?: unknown; changes?: unknown; upcoming?: unknown },
+  base: Unit[],
+  aiUnits: Unit[],
+  P: Record<string, CardState>,
+  minLevel: Unit['level'],
+  now = Date.now(),
+): LearningPlan | null {
+  const summary = typeof review.summary === 'string' ? review.summary.trim().slice(0, 600) : '';
+  if (!summary) return null;
+  const changes = (Array.isArray(review.changes) ? review.changes : []).filter((c): c is string => typeof c === 'string' && !!c.trim()).map((c) => c.trim().slice(0, 200)).slice(0, 5);
+  let syllabus = plan.syllabus;
+  if (syllabus) {
+    const { done } = splitSyllabus(syllabus, aiUnits, P);
+    const exclude = new Set(done.map((x) => (typeof x === 'string' ? x : x.id)));
+    const tail = sanitizeSyllabus(review.upcoming, base, now, minLevel, { tail: true, exclude });
+    if (tail) syllabus = [...done, ...tail];
+  }
+  const entry: WeeklyReview = { at: now, summary, changes };
+  return { ...plan, syllabus, reviewedAt: now, reviews: [...(plan.reviews ?? []), entry].slice(-8) };
 }
