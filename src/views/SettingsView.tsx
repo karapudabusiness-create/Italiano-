@@ -9,7 +9,7 @@ import { useIsAdmin } from '../lib/admin';
 import { deleteAccount } from '../lib/account';
 import { defaultWeeklyGoals } from '../engine/stats';
 import { FOCUS, LEVELS, STAGES, knowsSpanish, langLine } from '../engine/profile';
-import { runWeeklyReview } from '../lib/review';
+import { ReviewModal } from '../components/ReviewModal';
 import { aiAvailable } from '../lib/ai';
 import { useCourse } from '../lib/useCourse';
 
@@ -49,17 +49,10 @@ function ProfileCard({ edit }: { edit: () => void }) {
   const prof = useApp((s) => s.progress.profile);
   const plan = useApp((s) => s.progress.plan);
   const course = useCourse();
-  const [reviewMsg, setReviewMsg] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
   if (!prof) return null;
   const last = plan?.reviews?.at(-1);
-  async function reviewNow() {
-    setReviewing(true);
-    setReviewMsg(null);
-    const ok = await runWeeklyReview(course);
-    setReviewing(false);
-    setReviewMsg(ok ? 'Gotowe: podsumowanie czeka na ekranie Dziś.' : 'Nie udało się zrobić przeglądu. Spróbuj za chwilę.');
-  }
+
   const stage = STAGES.find((x) => x.id === prof.stage);
   const level = LEVELS.find((x) => x.id === prof.level);
   return (
@@ -82,11 +75,11 @@ function ProfileCard({ edit }: { edit: () => void }) {
         {last ? `Ostatni przegląd tygodnia: ${new Date(last.at).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })}. ` : ''}AI co tydzień ocenia Twoje wyniki i poprawia dalszą część programu.
       </p>
       {aiAvailable() && (
-        <button className="btn ghost" disabled={reviewing} onClick={reviewNow}>
-          {reviewing ? 'AI przegląda Twój tydzień…' : 'Zrób przegląd tygodnia teraz'}
+        <button className="btn ghost" disabled={reviewing} onClick={() => setReviewing(true)}>
+          Zrób przegląd tygodnia teraz
         </button>
       )}
-      {reviewMsg && <p className="small">{reviewMsg}</p>}
+      {reviewing && <ReviewModal course={course} onClose={() => setReviewing(false)} />}
       <button className="btn" onClick={edit}>
         Zmień odpowiedzi i ułóż program od nowa
       </button>

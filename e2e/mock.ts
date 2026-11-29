@@ -25,7 +25,7 @@ export async function mockBackend(page: Page, reply: (body: { stream?: boolean; 
   await page.route(/functions\/v1\/tts/, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"brak"}' }));
   await page.route(/functions\/v1\/ai/, async (r: Route) => {
     const body = r.request().postDataJSON();
-    const out = reply(body);
+    const out = await reply(body);
     if (body.stream) return r.fulfill({ status: 200, contentType: 'text/plain', body: String(out) });
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: JSON.stringify(out) }) });
   });

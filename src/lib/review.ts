@@ -45,10 +45,13 @@ let running = false;
  * Cotygodniowy przegląd: AI ocenia tydzień i układa od nowa dalszą część programu
  * (lekcje już napisane albo zaczęte zostają), a uczeń dostaje krótkie podsumowanie.
  */
-export async function runWeeklyReview(course: CourseView): Promise<boolean> {
+export type ReviewPhase = 'collect' | 'ask' | 'apply';
+
+export async function runWeeklyReview(course: CourseView, onPhase?: (p: ReviewPhase) => void): Promise<boolean> {
   if (running) return false;
   running = true;
   try {
+    onPhase?.('collect');
     const { progress } = getState();
     const prof = progress.profile;
     const plan = progress.plan;
@@ -60,11 +63,13 @@ export async function runWeeklyReview(course: CourseView): Promise<boolean> {
     const title = (x: string | { title: string; level: string }) => (typeof x === 'string' ? `${x} ${base.find((u) => u.id === x)?.title ?? ''}` : `[${x.level}] ${x.title}`);
     const today = new Date().toISOString().slice(0, 10);
     const next = plan.milestones.find((m) => m.by >= today && !m.result);
+    onPhase?.('ask');
     const raw = await askJson<{ summary?: unknown; changes?: unknown; upcoming?: unknown }>(
       learnerContext(course.cards, course.unitTitles),
       `Dziś ${today}. Cotygodniowy przegląd nauki ucznia.\n${weekText()}\n\n${next ? `Najbliższy kamień milowy: „${next.title}” do ${next.by}.` : ''}\nLekcje już za nim: ${split?.done.map(title).join('; ') || 'brak'}.\nDalsza część programu: ${split?.rest.map(title).join('; ') || 'brak programu'}.\nGotowe lekcje do wykorzystania: ${base.map((u) => `${u.id} [${u.level}] ${u.title}`).join('; ')}.\n\nOceń tydzień i popraw DALSZĄ część programu: dołóż temat na powtarzające się błędy, uprość, gdy wyniki słabe, przyspiesz, gdy bardzo dobre. Wszystkie lekcje co najmniej ${min}. Zachowaj tematy, które nadal pasują.\nJSON: {"summary":"2–3 zdania po polsku do ucznia (na Ty): jak minął tydzień i na czym skupimy się teraz","changes":["krótko po polsku, co zmieniasz w programie i dlaczego (0–3 pozycje)"],"upcoming":[{"unit":"id gotowej lekcji"},{"level":"A1|A2|B1|B2","title":"tytuł po włosku","sub":"do 8 słów po polsku","brief":"1–2 zdania: gramatyka, słownictwo, sytuacje"}]}`,
       { maxTokens: 3000, fast: true },
     );
+    onPhase?.('apply');
     const nextPlan = applyReview(plan, raw, base, ai, progress.cards, min);
     updateProgress((p) => {
       if (!p.plan) return;
