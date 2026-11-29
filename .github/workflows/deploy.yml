@@ -107,6 +107,7 @@ jobs:
           echo "$loc" | grep -q "accounts.google.com" || echo "::warning::Logowanie Google nie przekierowuje do Google"
           # aplikacja na Vercelu odpowiada
           echo "Vercel: HTTP $(curl -s -o /dev/null -w '%{http_code}' https://parliamo1.vercel.app/)"
+          echo "Vercel Analytics (skrypt): HTTP $(curl -s -o /dev/null -w '%{http_code}' https://parliamo1.vercel.app/_vercel/insights/script.js)"
 
   # 2) Testy aplikacji + przekierowanie ze starego adresu GitHub Pages (aplikację wdraża Vercel)
   build:
