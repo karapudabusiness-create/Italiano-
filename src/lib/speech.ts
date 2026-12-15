@@ -377,7 +377,7 @@ export const sttSupported = () => recorderSupported() || !!RecCtor;
 export function listen(
   onText: (t: string, final: boolean) => void,
   onEnd: (err?: string) => void,
-  opts: { onStart?: () => void; onTranscribing?: () => void } = {},
+  opts: { onStart?: () => void; onTranscribing?: () => void; silenceMs?: number } = {},
 ): (abort?: boolean) => void {
   // zalogowany: własne nagranie + rozpoznawanie na serwerze (niezawodne na iPhonie także po odtworzeniu głosu)
   if (recorderSupported()) {

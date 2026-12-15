@@ -61,6 +61,8 @@ export interface RecordOpts {
   onTranscribing?: () => void;
   /** poziom głośności 0–1 (do animacji) */
   onLevel?: (l: number) => void;
+  /** ile ciszy po mowie kończy wypowiedź (ms); domyślnie 1300 */
+  silenceMs?: number;
 }
 
 /**
@@ -173,7 +175,7 @@ export function recordUtterance(onText: (t: string, final: boolean) => void, onE
           lastVoice = t;
         }
       } else voiced = 0;
-      if (spoke && t - lastVoice > 1300) return finish(false, true);
+      if (spoke && t - lastVoice > (opts.silenceMs ?? 1300)) return finish(false, true);
       if (!spoke && t > 8000) return finish(false, true); // nic nie powiedział
       if (t > 25_000) return finish(false, true);
       raf = requestAnimationFrame(loop);

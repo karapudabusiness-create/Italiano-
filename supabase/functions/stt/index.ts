@@ -28,14 +28,12 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
   });
-  const { data: user } = await sb.auth.getUser();
+  // każde nagranie liczy się jak jedno zapytanie AI (ten sam dzienny limit); sprawdzenia równolegle z odczytem nagrania
+  const [{ data: user }, { data: calls, error: usageErr }, body] = await Promise.all([sb.auth.getUser(), sb.rpc('bump_ai_usage'), req.arrayBuffer()]);
   if (!user?.user) return json(401, { error: 'Zaloguj się.' });
-
-  // każde nagranie liczy się jak jedno zapytanie AI (ten sam dzienny limit)
-  const { data: calls, error: usageErr } = await sb.rpc('bump_ai_usage');
   if (!usageErr && typeof calls === 'number' && calls > DAILY_LIMIT) return json(429, { error: `Dzienny limit AI (${DAILY_LIMIT}) wyczerpany.`, limit: true });
 
-  const audio = new Uint8Array(await req.arrayBuffer());
+  const audio = new Uint8Array(body);
   if (audio.length < 800) return json(200, { text: '' }); // cisza / pusty plik
   if (audio.length > MAX_BYTES) return json(413, { error: 'Nagranie jest za długie.' });
   const type = (req.headers.get('Content-Type') ?? 'audio/mp4').split(';')[0];

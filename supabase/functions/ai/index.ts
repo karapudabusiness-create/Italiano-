@@ -97,14 +97,15 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: auth } },
   });
-  const { data: user } = await sb.auth.getUser();
+  // logowanie i oba limity sprawdzamy równolegle (wcześniej trzy zapytania po kolei opóźniały każdą odpowiedź)
+  const [{ data: user }, { data: calls, error: usageErr }, { data: lim }] = await Promise.all([
+    sb.auth.getUser(),
+    sb.rpc('bump_ai_usage'),
+    sb.rpc('user_limits'), // limit tokenów na dziś, wyliczony z deklarowanego czasu nauki
+  ]);
   if (!user?.user) return json(401, { error: 'Zaloguj się, żeby korzystać z AI.' });
-
-  const { data: calls, error: usageErr } = await sb.rpc('bump_ai_usage');
   if (!usageErr && typeof calls === 'number' && calls > DAILY_LIMIT)
     return json(429, { error: `Dzienny limit AI (${DAILY_LIMIT}) wyczerpany.`, limit: true });
-  // limit tokenów na dziś, wyliczony z deklarowanego czasu nauki
-  const { data: lim } = await sb.rpc('user_limits');
   if (lim && lim.ai_tokens != null && lim.used_tokens >= lim.ai_tokens)
     return json(429, { error: 'Na dziś wykorzystałeś limit AI dopasowany do Twojego planu nauki. Wróci jutro, a powtórki i lekcje działają dalej.', limit: true });
   const meter: Meter = { tokens: 0 };
@@ -132,11 +133,15 @@ Deno.serve(async (req) => {
   };
 
   if (body.stream) {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ ...payload, stream: true }),
-    });
+    // rozmowa na żywo: bez rozumowania modelu, żeby pierwsze słowa przyszły od razu
+    const send = (noThinking: boolean) =>
+      fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify(noThinking ? { ...payload, stream: true, thinking: { type: 'disabled' } } : { ...payload, stream: true }),
+      });
+    let res = await send(body.fast === true);
+    if (res.status === 400 && body.fast === true) res = await send(false); // model bez parametru thinking
     if (!res.ok || !res.body) {
       const err = await res.json().catch(() => ({}));
       return json(res.status || 502, { error: err?.error?.message ?? 'Błąd API Claude.' });

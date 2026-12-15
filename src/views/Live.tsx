@@ -116,7 +116,7 @@ JSON: {"title":"krótki tytuł po polsku","situation_pl":"2 zdania po polsku: gd
   const system = (s: Scenario) =>
     `${learnerContext(course.cards, course.unitTitles)}
 Prowadzisz ROZMOWĘ GŁOSOWĄ po włosku. Twoja rola: ${s.role}. Sytuacja: ${s.situation_pl}. Cel ucznia: ${s.goal_pl}.
-Zasady: odpowiadaj WYŁĄCZNIE po włosku, 1–2 krótkie zdania (najwyżej ok. 20 słów), naturalnie jak w mówionej rozmowie, na poziomie ucznia (zasady wyżej). Jeśli uczeń ma wyraźny problem, uprość jeszcze bardziej i zadaj pytanie, na które wystarczy odpowiedzieć jednym-dwoma słowami. Bez emoji, bez nawiasów, bez didaskaliów, bez tłumaczeń. Zawsze zakończ pytaniem albo czymś, na co uczeń musi zareagować. Jeśli uczeń wtrąci słowo po polsku lub hiszpańsku, odpowiedz po włosku tak, jakby zrozumiał, i użyj poprawnego włoskiego słowa. Jeśli wypowiedź jest niezrozumiała, poproś o powtórzenie po włosku.
+Zasady: zacznij KAŻDĄ odpowiedź od bardzo krótkiej, naturalnej reakcji zakończonej kropką lub wykrzyknikiem (1–3 słowa, np. „Ah, perfetto!”, „Certo.”, „Mmm, capisco.”, „Davvero?”), jak człowiek w rozmowie, i dopiero potem mów dalej. Odpowiadaj WYŁĄCZNIE po włosku, 1–2 krótkie zdania (najwyżej ok. 20 słów), naturalnie jak w mówionej rozmowie, na poziomie ucznia (zasady wyżej). Jeśli uczeń ma wyraźny problem, uprość jeszcze bardziej i zadaj pytanie, na które wystarczy odpowiedzieć jednym-dwoma słowami. Bez emoji, bez nawiasów, bez didaskaliów, bez tłumaczeń. Zawsze zakończ pytaniem albo czymś, na co uczeń musi zareagować. Jeśli uczeń wtrąci słowo po polsku lub hiszpańsku, odpowiedz po włosku tak, jakby zrozumiał, i użyj poprawnego włoskiego słowa. Jeśli wypowiedź jest niezrozumiała, poproś o powtórzenie po włosku.
 Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostanie osiągnięty, zamknij rozmowę uprzejmie jednym zdaniem.`;
 
   function speakStream() {
@@ -128,7 +128,7 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
     setStatus('thinking');
     queue.current.reset();
     speakStream();
-    const split = new SentenceSplitter();
+    const split = new SentenceSplitter({ quickFirst: true });
     let text = '';
     setTurns((t) => [...t, { role: 'assistant', it: '' }]);
     abort.current = new AbortController();
@@ -213,6 +213,8 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
         onTranscribing: () => {
           if (mine()) setStatus('transcribing');
         },
+        // rozmowa: krótsza cisza kończy wypowiedź, żeby AI odpowiadało szybciej
+        silenceMs: 900,
       },
     );
   }

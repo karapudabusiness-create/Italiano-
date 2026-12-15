@@ -94,7 +94,8 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
   });
-  const { data: user } = await sb.auth.getUser();
+  // logowanie i dzienny limit równolegle (mniej czekania na głos w rozmowie)
+  const [{ data: user }, { data: lim }] = await Promise.all([sb.auth.getUser(), sb.rpc('user_limits')]);
   if (!user?.user) return json(401, { error: 'Zaloguj się.' });
 
   if (body.action === 'voices') {
@@ -137,7 +138,6 @@ Deno.serve(async (req) => {
   }
 
   // dzienny limit znaków na użytkownika (z deklarowanego czasu nauki); po nim aplikacja czyta głosem telefonu
-  const { data: lim } = await sb.rpc('user_limits');
   if (lim && lim.tts_chars != null && lim.used_chars + text.length > lim.tts_chars)
     return json(429, { error: 'Na dziś wykorzystałeś limit głosu ElevenLabs. Do jutra wymowę czyta głos telefonu.', quota: true, user: true });
   const r = await fetch(`${ELEVEN}/text-to-speech/${voice}?output_format=mp3_44100_64`, {
@@ -150,8 +150,14 @@ Deno.serve(async (req) => {
     if (isQuota(r.status, err)) return json(429, { error: 'Limit ElevenLabs na ten miesiąc wyczerpany.', quota: true });
     return json(502, { error: err?.detail?.message ?? `Błąd ElevenLabs (${r.status}).` });
   }
+  const charged = sb.rpc('bump_usage', { p_tokens: 0, p_chars: text.length }).then(() => undefined, () => undefined);
+  // rozmowa na żywo: dźwięk płynie do aplikacji od razu, bez buforowania w funkcji
+  if (body.direct && r.body) {
+    await charged;
+    return new Response(r.body, { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' } });
+  }
   const audio = new Uint8Array(await r.arrayBuffer());
-  await sb.rpc('bump_usage', { p_tokens: 0, p_chars: text.length }).then(() => undefined, () => undefined);
+  await charged;
 
   if (body.direct) return new Response(new Blob([audio as BlobPart]), { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' } });
 

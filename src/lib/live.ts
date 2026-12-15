@@ -15,7 +15,7 @@ export async function streamAsk(system: string, messages: Msg[], onDelta: (chunk
   const res = await fetch(`${SUPABASE_URL}/functions/v1/ai`, {
     method: 'POST',
     headers: await authHeaders(),
-    body: JSON.stringify({ system, messages, tier: 'quick', maxTokens: 300, stream: true }),
+    body: JSON.stringify({ system, messages, tier: 'quick', maxTokens: 300, stream: true, fast: true }),
     signal,
   });
   if (!res.ok || !res.body) {

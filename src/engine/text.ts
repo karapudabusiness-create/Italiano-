@@ -4,10 +4,25 @@
  */
 export class SentenceSplitter {
   private buf = '';
+  private first: boolean;
+  /** quickFirst: pierwszy kawałek oddaj jak najwcześniej (krótka reakcja albo fragment do przecinka), żeby głos ruszył od razu */
+  constructor(opts: { quickFirst?: boolean } = {}) {
+    this.first = !!opts.quickFirst;
+  }
 
   push(chunk: string): string[] {
     this.buf += chunk;
     const out: string[] = [];
+    if (this.first) {
+      // koniec zdania (choćby „Ah, perfetto!”) albo przecinek po co najmniej 3 słowach
+      const m = /^.*?[.!?…]+["»”)]?(?=\s)/s.exec(this.buf) ?? /^(?:\S+\s+){2,}?\S+,(?=\s)/s.exec(this.buf);
+      if (m) {
+        const s = m[0].trim();
+        if (s) out.push(s);
+        this.buf = this.buf.slice(m[0].length);
+        this.first = false;
+      }
+    }
     // koniec zdania: . ! ? … (także kilka naraz), po którym jest spacja lub nowa linia
     const re = /[.!?…]+["»”)]?(?=\s)/g;
     let last = 0;

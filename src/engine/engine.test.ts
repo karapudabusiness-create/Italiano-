@@ -170,6 +170,18 @@ describe('sentence splitter', () => {
     expect(sp.push('Va bene')).toEqual([]);
     expect(sp.flush()).toEqual(['Va bene']);
   });
+
+  it('quickFirst: krótka reakcja na początku idzie od razu, dalej zwykłe zdania', () => {
+    const sp = new SentenceSplitter({ quickFirst: true });
+    expect(sp.push('Ah, perfetto! ')).toEqual(['Ah, perfetto!']);
+    expect(sp.push('Il treno parte alle dieci. ')).toEqual(['Il treno parte alle dieci.']);
+  });
+
+  it('quickFirst: bez kropki pierwszy kawałek kończy przecinek po kilku słowach', () => {
+    const sp = new SentenceSplitter({ quickFirst: true });
+    expect(sp.push('Certo, ')).toEqual([]);
+    expect(sp.push('il treno per Firenze, ')).toEqual(['Certo, il treno per Firenze,']);
+  });
 });
 
 describe('sprawdzanie bez hiszpańskiego', () => {
