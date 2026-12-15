@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import { getState, updateProgress } from './store';
 
 /** Wersja polityki prywatności; zmiana wersji = ponowna prośba o akceptację */
-export const PRIVACY_VERSION = '2026-11-29';
+export const PRIVACY_VERSION = '2026-12-15';
 export const PRIVACY_URL = '/polityka-prywatnosci.html';
 export const MIN_AGE = 16;
 

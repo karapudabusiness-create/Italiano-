@@ -175,7 +175,7 @@ test('ekran logowania i zakładania konta: różne widoki, zgoda tylko przy nowy
   // wejście bez konta: zgoda jest już zaznaczona, więc od razu formularz startowy
   await page.getByRole('button', { name: 'Kontynuuj bez logowania' }).click();
   await expect(page.getByText('Pytanie 1 z 8')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('italiano.progress.v1') ?? '{}').consent?.version)).toBe('2026-11-29');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('italiano.progress.v1') ?? '{}').consent?.version)).toBe('2026-12-15');
 });
 
 test('wejście bez konta bez wcześniejszej zgody pokazuje pole zgody przy przycisku', async ({ page }) => {

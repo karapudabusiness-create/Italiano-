@@ -92,7 +92,7 @@ test('rozmowa na żywo: zawieszony mikrofon prosi o stuknięcie i po nim słucha
   await page.getByRole('button', { name: 'AI', exact: true }).click();
   await page.getByRole('button', { name: /Rozmowa na żywo/ }).click();
   await page.getByRole('button', { name: 'Zaczynamy' }).click();
-  await expect(page.getByText('Stuknij mikrofon i mów.')).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText('Stuknij mikrofon i mów.')).toBeVisible({ timeout: 14000 });
   await page.getByRole('button', { name: 'Mikrofon' }).click();
   await expect(page.getByText('Buongiorno, un biglietto per Firenze')).toBeVisible();
   await expect(page.getByText(/Risposta numero 1/)).toBeVisible({ timeout: 15000 });
@@ -118,4 +118,48 @@ test('ucięta odpowiedź AI przy tworzeniu sytuacji: jedna naprawa i sytuacja si
   await expect(page.getByText('Kasa na Termini')).toBeVisible();
   await expect(page.getByText('nie zwróciło danych')).toHaveCount(0);
   expect(calls).toBe(2);
+});
+
+/** Udawany mikrofon do nagrywania: ton przez 0,7 s („mowa”), potem cisza — co każde włączenie mikrofonu */
+async function fakeRecorderMic(page: import('@playwright/test').Page) {
+  await page.addInitScript({
+    content: `(() => {
+      window.__gum = 0;
+      navigator.mediaDevices.getUserMedia = async function () {
+        window.__gum++;
+        const c = new AudioContext();
+        await c.resume();
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.frequency.value = 220;
+        g.gain.value = 0;
+        const dest = c.createMediaStreamDestination();
+        osc.connect(g); g.connect(dest); osc.start();
+        const t = c.currentTime + 0.4;
+        g.gain.setValueAtTime(0.6, t);
+        g.gain.setValueAtTime(0, t + 0.7);
+        return dest.stream;
+      };
+    })();`,
+  });
+}
+
+test('nagrywanie wypowiedzi: każda tura rozpoznana przez serwer, także po odpowiedziach AI', async ({ page }) => {
+  await mockBackend(page, liveReply);
+  await fakeRecorderMic(page);
+  const said = ['Buongiorno, un biglietto per Firenze', 'Andata e ritorno, grazie', 'Va bene, grazie mille'];
+  let stt = 0;
+  await page.route(/functions\/v1\/stt/, (r) => {
+    const text = said[stt++ % said.length];
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text }) });
+  });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'AI', exact: true }).click();
+  await page.getByRole('button', { name: /Rozmowa na żywo/ }).click();
+  await page.getByRole('button', { name: 'Zaczynamy' }).click();
+  await expect(page.getByText('Buongiorno, un biglietto per Firenze')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('Andata e ritorno, grazie')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('Va bene, grazie mille')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(/Risposta numero 3/)).toBeVisible({ timeout: 15000 });
+  expect(stt).toBeGreaterThanOrEqual(3);
 });

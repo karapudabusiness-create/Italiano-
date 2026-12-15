@@ -20,6 +20,7 @@ export const ttsSupported = () => 'speechSynthesis' in window;
 
 import { supabase } from './supabase';
 import { getState } from './store';
+import { NO_MIC, recordUtterance, recorderSupported, warmAudioContext } from './recorder';
 
 // ---- naturalny głos z chmury (ElevenLabs przez funkcję tts, z cache) ----
 const LS_TTS = 'italiano.tts.v1';
@@ -138,6 +139,7 @@ function getPlayer() {
 let unlocking = false;
 let deviceWarmed = false;
 function unlock() {
+  warmAudioContext(); // wykrywanie końca wypowiedzi przy nagrywaniu też potrzebuje stuknięcia na iPhonie
   if (unlocked || unlocking) return;
   unlocking = true;
   const p = getPlayer();
@@ -178,11 +180,8 @@ if (typeof window !== 'undefined') {
 /** Zwalnia odtwarzacz, żeby mikrofon dostał dźwięk (iPhone po odtwarzaniu potrafi „nie słyszeć”) */
 export function releaseAudio() {
   if (!player) return;
+  // tylko pauza: zmiana źródła mogłaby na iPhonie znów zablokować odtwarzacz odblokowany stuknięciem
   player.pause();
-  if (unlocked) {
-    player.removeAttribute('src');
-    player.load();
-  }
 }
 
 /** Odtwarza plik dźwiękowy wspólnym odtwarzaczem; false = nie udało się (wtedy używamy innego głosu) */
@@ -368,14 +367,40 @@ type Rec = {
 const RecCtor = (window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec })
   .SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: new () => Rec }).webkitSpeechRecognition;
 
-export const sttSupported = () => !!RecCtor;
+export const sttSupported = () => recorderSupported() || !!RecCtor;
 
 /**
  * Nasłuch po włosku; zwraca funkcję stop (abort=true porzuca nagranie bez wyniku).
  * onText dostaje cały dotychczasowy transkrypt, onEnd wywoływane jest dokładnie raz.
  * onStart: mikrofon naprawdę zaczął słuchać (pozwala wykryć nieudany start).
  */
-export function listen(onText: (t: string, final: boolean) => void, onEnd: (err?: string) => void, opts: { onStart?: () => void } = {}) {
+export function listen(
+  onText: (t: string, final: boolean) => void,
+  onEnd: (err?: string) => void,
+  opts: { onStart?: () => void; onTranscribing?: () => void } = {},
+): (abort?: boolean) => void {
+  // zalogowany: własne nagranie + rozpoznawanie na serwerze (niezawodne na iPhonie także po odtworzeniu głosu)
+  if (recorderSupported()) {
+    stopSpeaking();
+    releaseAudio();
+    warmAudioContext();
+    let inner: (abort?: boolean) => void = () => {};
+    inner = recordUtterance(onText, (err) => {
+      if (err === NO_MIC) {
+        // brak mikrofonu do nagrywania: rozpoznawanie z przeglądarki, jeśli jest
+        if (RecCtor) inner = browserListen(onText, onEnd, opts);
+        else onEnd('Nie udało się włączyć mikrofonu.');
+        return;
+      }
+      onEnd(err);
+    }, opts);
+    return (abort = false) => inner(abort);
+  }
+  return browserListen(onText, onEnd, opts);
+}
+
+/** Wbudowane rozpoznawanie mowy przeglądarki (zapas: bez logowania albo bez nagrywania) */
+function browserListen(onText: (t: string, final: boolean) => void, onEnd: (err?: string) => void, opts: { onStart?: () => void } = {}) {
   if (!RecCtor) {
     onEnd('Ta przeglądarka nie obsługuje rozpoznawania mowy.');
     return () => {};

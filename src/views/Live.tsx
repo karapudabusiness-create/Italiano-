@@ -28,7 +28,7 @@ interface Turn {
   corr?: { ok: boolean; corrected?: string; explain?: string; tags: ErrorTag[] };
 }
 
-type Status = 'idle' | 'listening' | 'thinking' | 'speaking';
+type Status = 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking';
 
 const VALID_TAGS = Object.keys(TAG_LABEL) as ErrorTag[];
 
@@ -57,6 +57,8 @@ export function Live({ onExit }: { onExit: () => void }) {
   /** numer bieżącego nasłuchu: spóźnione zdarzenia starego mikrofonu nie psują nowego */
   const listenId = useRef(0);
   const heard = useRef('');
+  /** mikrofon naprawdę ruszył w bieżącym nasłuchu */
+  const micOn = useRef(false);
   const [summary, setSummary] = useState<{ score: number; good: string; work: string; goal_done: boolean; words: { it: string; pl: string; es?: string }[] } | null>(null);
   const [added, setAdded] = useState(false);
   const queue = useRef(new SpeechQueue(rate));
@@ -172,6 +174,7 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
     setHint(null);
     setErr(null);
     heard.current = '';
+    micOn.current = false;
     let gotAudio = false;
     // iPhone potrafi nie uruchomić mikrofonu bez stuknięcia — wtedy prosimy o stuknięcie zamiast wisieć na „Słucham…”
     const watchdog = window.setTimeout(() => {
@@ -180,7 +183,7 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
       stopMic.current(true);
       setStatus('idle');
       setHint('Stuknij mikrofon i mów.');
-    }, 3000);
+    }, 10_000);
     stopMic.current = listen(
       (t) => {
         if (!mine()) return;
@@ -203,7 +206,12 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
       },
       {
         onStart: () => {
-          if (mine()) gotAudio = true;
+          if (!mine()) return;
+          gotAudio = true;
+          micOn.current = true;
+        },
+        onTranscribing: () => {
+          if (mine()) setStatus('transcribing');
         },
       },
     );
@@ -247,11 +255,12 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
 
   function micButton() {
     if (status === 'listening') {
-      // coś już usłyszane: kończymy i wysyłamy; cisza: mikrofon zawiesił się, więc startujemy od nowa (w reakcji na stuknięcie)
-      if (heard.current.trim()) return stopMic.current();
+      // mikrofon działa: stuknięcie kończy wypowiedź i wysyła ją; nie ruszył: startujemy od nowa (w reakcji na stuknięcie)
+      if (micOn.current || heard.current.trim()) return stopMic.current();
       startListening();
       return;
     }
+    if (status === 'transcribing') return;
     if (status === 'speaking') {
       queue.current.reset();
       setStatus('idle');
@@ -441,10 +450,10 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
       {phase === 'call' && (
         <div className="live-controls">
           <p className="live-status">
-            {status === 'listening' ? 'Słucham… mów po włosku' : status === 'idle' && hint ? hint : status === 'thinking' ? 'AI myśli…' : status === 'speaking' ? 'AI mówi. Stuknij, żeby przerwać' : sttSupported() ? 'Stuknij i mów' : 'Napisz odpowiedź'}
+            {status === 'listening' ? 'Słucham… mów po włosku. Skończę sam, gdy przestaniesz mówić' : status === 'transcribing' ? 'Zamieniam mowę na tekst…' : status === 'idle' && hint ? hint : status === 'thinking' ? 'AI myśli…' : status === 'speaking' ? 'AI mówi. Stuknij, żeby przerwać' : sttSupported() ? 'Stuknij i mów' : 'Napisz odpowiedź'}
           </p>
           {sttSupported() ? (
-            <button className={'live-mic ' + status} onClick={micButton} disabled={status === 'thinking'} aria-label="Mikrofon">
+            <button className={'live-mic ' + status} onClick={micButton} disabled={status === 'thinking' || status === 'transcribing'} aria-label="Mikrofon">
               <svg viewBox="0 0 24 24" width="34" height="34">
                 <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
                 <path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />

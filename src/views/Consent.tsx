@@ -19,7 +19,7 @@ export function Consent() {
             <b>Co zapisujemy:</b> e-mail do logowania, odpowiedzi z formularza startowego i Twoje postępy w nauce.
           </li>
           <li>
-            <b>Komu to przekazujemy:</b> firmom, które obsługują dla nas bazę danych, AI (Claude) i wymowę. Nie sprzedajemy danych i nie ma reklam.
+            <b>Komu to przekazujemy:</b> firmom, które obsługują dla nas bazę danych, AI (Claude) i głos (ElevenLabs: wymowa oraz zamiana Twoich wypowiedzi głosowych na tekst; nagrań nie przechowujemy). Nie sprzedajemy danych i nie ma reklam.
           </li>
           <li>
             <b>Twoja kontrola:</b> w Ustawieniach pobierzesz kopię danych albo usuniesz konto razem ze wszystkimi danymi.

@@ -57,6 +57,7 @@ jobs:
           # push wywołuje harmonogram bazy (bez JWT) — funkcja sama sprawdza sekret
           deploy push --no-verify-jwt
           deploy account
+          deploy stt
       - name: Smoke test (tabele, funkcja ai, logowanie)
         if: steps.tok.outputs.skip != 'true'
         run: |
@@ -90,6 +91,9 @@ jobs:
           echo "Limity: $(curl -s -X POST "$U/rest/v1/rpc/user_limits" -H "apikey: $K" -H "Content-Type: application/json" -d '{}' | head -c 120)"
           code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/functions/v1/account" -H "apikey: $K" -H "Content-Type: application/json" -d '{"action":"delete","confirm":"USUŃ"}')
           echo "usuwanie konta bez logowania (oczekiwane 401): HTTP $code"
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$U/functions/v1/stt" -H "apikey: $K" -H "Content-Type: audio/mp4" --data-binary "test")
+          echo "funkcja stt bez logowania (oczekiwane 401): HTTP $code"
+          [ "$code" = 401 ] || { echo "::error::Funkcja stt nie odrzuca niezalogowanych"; exit 1; }
           [ "$code" = 401 ] || { echo "::error::Funkcja account nie odrzuca niezalogowanych"; exit 1; }
           echo "ustawienia logowania:"; curl -s "$U/auth/v1/settings" -H "apikey: $K" | jq '{email: .external.email, google: .external.google, autoconfirm: .mailer_autoconfirm, signup_disabled: .disable_signup}'
           # logowanie Google: Supabase powinien przekierować do accounts.google.com

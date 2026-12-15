@@ -98,7 +98,7 @@ test('formularz startowy: pytania po kolei, plan od AI, potem panel nauki', asyn
   expect(saved.settings.goalMin).toBe(30);
   expect(saved.settings.targetDate).toBe('2027-09-01');
   expect(saved.profile.focus).toEqual(['speak', 'listen']);
-  expect(saved.consent.version).toBe('2026-11-29');
+  expect(saved.consent.version).toBe('2026-12-15');
 
   // kurs według programu ułożonego przez AI: tematy pod ucznia w wyznaczonej kolejności
   await page.getByRole('button', { name: 'Kurs' }).click();
