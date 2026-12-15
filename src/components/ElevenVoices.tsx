@@ -19,7 +19,6 @@ export function ElevenVoices() {
   const session = useApp((s) => s.session);
   const selected = useApp((s) => s.progress.settings.elevenVoice);
   const rate = useApp((s) => s.progress.settings.ttsRate);
-  const contentVoice = useApp((s) => s.progress.settings.contentVoice ?? 'eleven');
   const deviceVoice = useApp((s) => s.progress.settings.voice === 'device');
   const [voices, setVoices] = useState<Voice[] | null>(null);
   const [usage, setUsage] = useState<{ used: number; limit: number; resetAt?: number } | null>(null);
@@ -35,7 +34,7 @@ export function ElevenVoices() {
         supabase.functions.invoke<{ voices: Voice[] }>('tts', { body: { provider: 'eleven', action: 'voices' } }),
         supabase.functions.invoke<{ used: number; limit: number; resetAt?: number }>('tts', { body: { provider: 'eleven', action: 'usage' } }),
       ]);
-      if (v.error || !v.data?.voices) setErr('Głosy ElevenLabs są chwilowo niedostępne. Wymowa działa głosem Google.');
+      if (v.error || !v.data?.voices) setErr('Głosy ElevenLabs są chwilowo niedostępne. Do tego czasu wymowę czyta głos telefonu.');
       else setVoices(v.data.voices);
       if (u.data) setUsage(u.data);
     })();
@@ -67,9 +66,7 @@ export function ElevenVoices() {
     setHint(
       used === 'eleven'
         ? null
-        : used === 'google'
-          ? `Nie udało się pobrać głosu ElevenLabs${why ? ` (${why})` : ''}, więc usłyszałeś głos Google.`
-          : why
+        : why
             ? `Nie udało się pobrać nagrania (${why}), więc usłyszałeś głos systemowy telefonu.`
             : 'Telefon zablokował odtworzenie nagrania, więc usłyszałeś głos systemowy. Stuknij ▶ jeszcze raz.',
     );
@@ -101,27 +98,7 @@ export function ElevenVoices() {
   return (
     <section className="card">
       <p className="eyebrow">Głos ElevenLabs</p>
-      <label className="field">
-        <span>Słówka, zdania i dialogi</span>
-        <select
-          value={contentVoice}
-          onChange={(e) =>
-            updateProgress((p) => {
-              p.settings = { ...p.settings, contentVoice: e.target.value as 'eleven' | 'google' };
-            })
-          }
-        >
-          <option value="eleven">ElevenLabs</option>
-          <option value="google">Google</option>
-        </select>
-      </label>
-      <p className="small">
-        Rozmowy z AI zawsze czyta ElevenLabs.{' '}
-        {contentVoice === 'eleven'
-          ? 'Słówka, zdania i dialogi też. Gdy zużyjesz 90% miesięcznego limitu, treści kursu przejdą na Google, a resztę zostawię na rozmowy.'
-          : 'Słówka, zdania i dialogi czyta Google.'}{' '}
-        Po wyczerpaniu limitu wszystko przechodzi na Google.
-      </p>
+      <p className="small">Ten głos czyta wszystko: słówka, zdania, dialogi i rozmowy z AI. Gdy limit się wyczerpie albo ElevenLabs nie odpowiada, wymowę awaryjnie czyta głos systemowy telefonu.</p>
       {usage && usage.limit > 0 && (
         <div className="skill">
           <div className="row between">

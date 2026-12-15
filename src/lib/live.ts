@@ -38,22 +38,23 @@ export async function streamAsk(system: string, messages: Msg[], onDelta: (chunk
   return full;
 }
 
-/** Jednorazowe nagranie zdania (bez zapisu w chmurze): ElevenLabs, potem Google; null = użyj głosu telefonu */
+/** Jednorazowe nagranie zdania (bez zapisu w chmurze) głosem ElevenLabs; null = użyj głosu telefonu */
 async function sentenceAudio(text: string): Promise<string | null> {
   const st = getState().progress.settings;
   if (st.voice !== 'cloud' || !supabase) return null;
   const headers = await authHeaders().catch(() => null);
   if (!headers) return null;
-  const providers: ('eleven' | 'google')[] = elevenUnavailable() ? ['google'] : ['eleven', 'google'];
+  if (elevenUnavailable()) return null;
+  const providers: 'eleven'[] = ['eleven'];
   for (const provider of providers) {
     try {
       const res = await fetch(`${SUPABASE_URL}/functions/v1/tts`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ text, provider, voice: provider === 'eleven' ? st.elevenVoice || undefined : undefined, kind: 'chat', direct: true }),
+        body: JSON.stringify({ text, provider, voice: st.elevenVoice || undefined, kind: 'chat', direct: true }),
       });
       if (res.ok && (res.headers.get('content-type') ?? '').includes('audio')) return URL.createObjectURL(await res.blob());
-      if (provider === 'eleven' && (res.status === 429 || res.status === 503)) markElevenDown();
+      if (res.status === 429 || res.status === 503) markElevenDown();
     } catch {
       /* spróbuj następnego */
     }

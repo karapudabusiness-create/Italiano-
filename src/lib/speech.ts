@@ -21,7 +21,7 @@ export const ttsSupported = () => 'speechSynthesis' in window;
 import { supabase } from './supabase';
 import { getState } from './store';
 
-// ---- naturalny głos z chmury (Google TTS przez funkcję tts, z cache) ----
+// ---- naturalny głos z chmury (ElevenLabs przez funkcję tts, z cache) ----
 const LS_TTS = 'italiano.tts.v1';
 let urlCache: Record<string, string> = {};
 try {
@@ -29,21 +29,19 @@ try {
 } catch {
   urlCache = {};
 }
-let cloudDown = false;
 /** ostatni błąd pobrania nagrania z serwera — pokazywany przy próbce głosu */
 let lastTtsError: string | null = null;
 export const getLastTtsError = () => lastTtsError;
-/** limit ElevenLabs wyczerpany albo brak klucza — do końca sesji rozmowy używają Google */
+/** limit ElevenLabs wyczerpany albo brak klucza — do końca sesji awaryjnie czyta głos telefonu */
 let elevenDown = false;
-/** limit prawie wyczerpany: ostatnie 10% zostaje na rozmowy, treści czyta Google */
-let contentReserveHit = false;
 let current: HTMLAudioElement | null = null;
 
-export type Provider = 'google' | 'eleven';
+/** Jedyny głos z chmury: ElevenLabs (Google usunięty, bo dwa różne głosy myliły) */
+export type Provider = 'eleven';
 
 /** Ile zwykle trwa przygotowanie nagrania na serwerze (średnia z ostatnich), do szacowania postępu */
 const LS_MS = 'italiano.tts.ms';
-let serverMs: Record<string, number> = { eleven: 2500, google: 1500 };
+let serverMs: Record<string, number> = { eleven: 2500 };
 try {
   serverMs = { ...serverMs, ...JSON.parse(localStorage.getItem(LS_MS) ?? '{}') };
 } catch {
@@ -57,8 +55,7 @@ function noteServerMs(prov: Provider, ms: number) {
     /* tryb prywatny */
   }
 }
-const urlKey = (text: string, provider: Provider) =>
-  provider === 'eleven' ? `eleven|${getState().progress.settings.elevenVoice ?? ''}|${text}` : text;
+const urlKey = (text: string, _provider: Provider = 'eleven') => `eleven|${getState().progress.settings.elevenVoice ?? ''}|${text}`;
 
 /** Pobiera plik nagrania z postępem (bajty), zwraca lokalny adres do odtworzenia */
 let lastBlobUrl: string | null = null;
@@ -90,30 +87,25 @@ async function download(url: string, onFrac: (f: number) => void): Promise<strin
 }
 
 async function cloudUrl(text: string, provider: Provider, kind: 'content' | 'chat'): Promise<string | null> {
-  const voice = provider === 'eleven' ? (getState().progress.settings.elevenVoice ?? '') : '';
+  const voice = getState().progress.settings.elevenVoice ?? '';
   const cacheKey = urlKey(text, provider);
   if (urlCache[cacheKey]) return urlCache[cacheKey];
   if (!supabase || !getState().session) {
     lastTtsError = 'nie jesteś zalogowany';
     return null;
   }
-  if (provider === 'google' && cloudDown) return null;
-  if (provider === 'eleven' && (elevenDown || (kind === 'content' && contentReserveHit))) return null;
+  if (elevenDown) return null;
   const { data, error } = await supabase.functions.invoke<{ url?: string }>('tts', { body: { text, provider, voice: voice || undefined, kind } });
   if (error || !data?.url) {
-    let reserve = false;
     lastTtsError = error?.message ?? 'brak adresu nagrania';
     try {
       const ctx = (error as { context?: Response } | null)?.context;
-      const body = ctx ? ((await ctx.clone().json()) as { reserve?: boolean; error?: string }) : null;
-      reserve = body?.reserve === true;
+      const body = ctx ? ((await ctx.clone().json()) as { error?: string }) : null;
       if (body?.error) lastTtsError = body.error;
     } catch {
       /* brak szczegółów */
     }
-    if (provider === 'eleven' && reserve) contentReserveHit = true;
-    else if (provider === 'eleven') elevenDown = true;
-    else cloudDown = true;
+    elevenDown = true;
     return null;
   }
   lastTtsError = null;
@@ -215,8 +207,8 @@ export function playUrl(url: string, rate: number, onStart?: () => void) {
 }
 
 /**
- * Odtwarza tekst po włosku. Domyślnie głos Google (słówka, zdania, dialogi);
- * provider "eleven" — głos ElevenLabs (rozmowy z AI), z przejściem na Google po wyczerpaniu limitu.
+ * Odtwarza tekst po włosku głosem ElevenLabs (słówka, zdania, dialogi i rozmowy).
+ * Gdy ElevenLabs nie działa albo limit się skończył — awaryjnie głos systemowy telefonu.
  */
 export async function speak(text: string, rate = 0.95, opts: { provider?: Provider; force?: boolean } = {}): Promise<Provider | 'device' | 'stale'> {
   stopSpeaking();
@@ -240,8 +232,7 @@ async function speakInner(
   // force: próbka głosu w Ustawieniach gra głosem z chmury niezależnie od ustawienia „Głos”
   if (opts.force || getState().progress.settings.voice === 'cloud') {
     const chat = opts.provider === 'eleven';
-    const contentEleven = (getState().progress.settings.contentVoice ?? 'eleven') === 'eleven';
-    const order: Provider[] = chat || contentEleven ? ['eleven', 'google'] : ['google'];
+    const order: Provider[] = ['eleven'];
     for (const prov of order) {
       // próbka zawsze próbuje ElevenLabs od nowa, nawet jeśli wcześniej w tej sesji się nie udało
       if (opts.force && prov === 'eleven') elevenDown = false;
@@ -284,7 +275,7 @@ export function elevenUnavailable() {
 }
 
 export function isCloudVoiceAvailable() {
-  return !!supabase && !!getState().session && !cloudDown;
+  return !!supabase && !!getState().session && !elevenDown;
 }
 
 export function speakDevice(text: string, rate = 0.95): Promise<void> {
@@ -451,7 +442,8 @@ let prefetchChain: Promise<void> = Promise.resolve();
 export function prefetchSpeech(texts: string[]) {
   const { settings } = getState().progress;
   if (settings.voice !== 'cloud' || !supabase || !getState().session) return;
-  const prov: Provider = (settings.contentVoice ?? 'eleven') === 'eleven' && !elevenDown && !contentReserveHit ? 'eleven' : 'google';
+  if (elevenDown) return;
+  const prov: Provider = 'eleven';
   for (const text of texts) {
     const key = prov + '|' + text;
     if (!text?.trim() || prefetched.has(key)) continue;

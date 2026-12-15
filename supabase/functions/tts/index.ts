@@ -1,12 +1,11 @@
 // Supabase Edge Function: wymowa włoska z cache w Storage (każde zdanie syntezujemy raz).
-// - provider "google" (domyślny): Google Cloud TTS, sekret GOOGLE_TTS_API_KEY — słówka, zdania, dialogi
-// - provider "eleven": ElevenLabs (model Flash, 0,5 kredytu/znak), sekret ELEVENLABS_API_KEY — rozmowy z AI
-// Akcje pomocnicze dla ElevenLabs: "voices" (lista głosów), "usage" (zużycie limitu w miesiącu).
-// Wyczerpany limit ElevenLabs → 429 { quota: true }, a aplikacja przechodzi na Google.
+// Jedyny głos: ElevenLabs (model Flash, 0,5 kredytu/znak), sekret ELEVENLABS_API_KEY — słówka, zdania, dialogi i rozmowy.
+// (Głos Google usunięty w grudniu 2026: dwa różne głosy myliły. Pole provider jest ignorowane.)
+// Akcje pomocnicze: "voices" (lista głosów), "usage" (zużycie limitu w miesiącu).
+// Wyczerpany limit → 429 { quota: true }, a aplikacja awaryjnie czyta głosem systemowym telefonu.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const encodeHex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
-const decodeBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -16,13 +15,13 @@ const CORS = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-const GOOGLE_VOICE = Deno.env.get('TTS_VOICE') ?? 'it-IT-Neural2-A';
 const ELEVEN_MODEL = Deno.env.get('ELEVENLABS_MODEL') ?? 'eleven_flash_v2_5';
 const ELEVEN = 'https://api.elevenlabs.io/v1';
 
 interface Body {
   text?: string;
-  provider?: 'google' | 'eleven';
+  /** dawniej 'google' | 'eleven'; teraz zawsze ElevenLabs */
+  provider?: string;
   voice?: string;
   action?: 'voices' | 'usage' | 'health';
   /** content = słówka, zdania, dialogi; chat = rozmowy z AI (mogą zużyć cały limit) */
@@ -31,8 +30,6 @@ interface Body {
   direct?: boolean;
 }
 
-/** Ile limitu może zużyć treść kursu — reszta zostaje na rozmowy z AI */
-const CONTENT_SHARE = Number(Deno.env.get('ELEVENLABS_CONTENT_SHARE') ?? '0.9');
 
 async function elevenVoices(key: string) {
   const r = await fetch(`${ELEVEN}/voices`, { headers: { 'xi-api-key': key } });
@@ -62,7 +59,6 @@ Deno.serve(async (req) => {
   // diagnostyka bez logowania: czy klucze działają (zwraca tylko kody statusu, bez danych konta)
   if (body.action === 'health') {
     const ek = Deno.env.get('ELEVENLABS_API_KEY');
-    const gk = Deno.env.get('GOOGLE_TTS_API_KEY');
     const check = async (url: string, init?: RequestInit) => (await fetch(url, init).catch(() => null))?.status ?? 0;
     // próbna synteza ElevenLabs (2 znaki, najwyżej raz na 10 minut, żeby nie dało się tym zużywać limitu)
     let elevenTts: unknown = 'pominięto';
@@ -89,13 +85,11 @@ Deno.serve(async (req) => {
       eleven_voices: ek ? await check(`${ELEVEN}/voices`, { headers: { 'xi-api-key': ek } }) : 'brak klucza',
       eleven_usage: ek ? await check(`${ELEVEN}/user/subscription`, { headers: { 'xi-api-key': ek } }) : 'brak klucza',
       eleven_tts: elevenTts,
-      google: gk ? await check(`https://texttospeech.googleapis.com/v1/voices?languageCode=it-IT&key=${gk}`) : 'brak klucza',
     });
   }
 
-  const provider = body.provider === 'eleven' ? 'eleven' : 'google';
-  const key = provider === 'eleven' ? Deno.env.get('ELEVENLABS_API_KEY') : Deno.env.get('GOOGLE_TTS_API_KEY');
-  if (!key) return json(503, { error: provider === 'eleven' ? 'Brak sekretu ELEVENLABS_API_KEY.' : 'Brak sekretu GOOGLE_TTS_API_KEY.' });
+  const key = Deno.env.get('ELEVENLABS_API_KEY');
+  if (!key) return json(503, { error: 'Brak sekretu ELEVENLABS_API_KEY.' });
 
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
@@ -103,44 +97,38 @@ Deno.serve(async (req) => {
   const { data: user } = await sb.auth.getUser();
   if (!user?.user) return json(401, { error: 'Zaloguj się.' });
 
-  if (provider === 'eleven' && body.action === 'voices') {
+  if (body.action === 'voices') {
     try {
       return json(200, { voices: await elevenVoices(key) });
     } catch (e) {
       return json(502, { error: String(e) });
     }
   }
-  if (provider === 'eleven' && body.action === 'usage') {
+  if (body.action === 'usage') {
     const r = await fetch(`${ELEVEN}/user/subscription`, { headers: { 'xi-api-key': key } });
     const d = await r.json();
     if (!r.ok) return json(502, { error: d?.detail?.message ?? 'Błąd ElevenLabs.' });
     return json(200, { used: d.character_count, limit: d.character_limit, resetAt: d.next_character_count_reset_unix, tier: d.tier });
   }
 
-  const text = String(body.text ?? '').trim().slice(0, provider === 'eleven' ? 600 : 400);
+  const text = String(body.text ?? '').trim().slice(0, 600);
   if (!text) return json(400, { error: 'Brak tekstu.' });
 
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
-  // głos: Google — stały; ElevenLabs — wybrany w aplikacji albo pierwszy dostępny z biblioteki konta
-  let voice = GOOGLE_VOICE;
-  if (provider === 'eleven') {
-    voice = String(body.voice ?? '').replace(/[^A-Za-z0-9]/g, '');
-    if (!voice) {
-      try {
-        voice = (await elevenVoices(key))[0]?.id ?? '';
-      } catch {
-        voice = '';
-      }
-      if (!voice) return json(502, { error: 'Brak dostępnych głosów ElevenLabs.' });
+  // głos wybrany w aplikacji albo pierwszy dostępny z biblioteki konta
+  let voice = String(body.voice ?? '').replace(/[^A-Za-z0-9]/g, '');
+  if (!voice) {
+    try {
+      voice = (await elevenVoices(key))[0]?.id ?? '';
+    } catch {
+      voice = '';
     }
+    if (!voice) return json(502, { error: 'Brak dostępnych głosów ElevenLabs.' });
   }
 
-  const hash = encodeHex(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(provider === 'eleven' ? `eleven|${voice}|${ELEVEN_MODEL}|${text}` : `${GOOGLE_VOICE}|${text}`))),
-  );
-  // ścieżka dla Google jak dotąd, żeby istniejące nagrania nadal działały
-  const path = provider === 'eleven' ? `eleven/${voice}/${hash}.mp3` : `${GOOGLE_VOICE}/${hash}.mp3`;
+  const hash = encodeHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`eleven|${voice}|${ELEVEN_MODEL}|${text}`))));
+  const path = `eleven/${voice}/${hash}.mp3`;
   const publicUrl = admin.storage.from('tts').getPublicUrl(path).data.publicUrl;
 
   if (!body.direct) {
@@ -148,43 +136,22 @@ Deno.serve(async (req) => {
     if (head.ok) return json(200, { url: publicUrl, cached: true });
   }
 
-  let audio: Uint8Array;
-  if (provider === 'eleven') {
-    // dzienny limit znaków ElevenLabs na użytkownika (z deklarowanego czasu nauki); po nim aplikacja gra głosem Google
-    const { data: lim } = await sb.rpc('user_limits');
-    if (lim && lim.tts_chars != null && lim.used_chars + text.length > lim.tts_chars)
-      return json(429, { error: 'Na dziś wykorzystałeś limit naturalnego głosu. Do jutra wymowa idzie głosem Google.', quota: true, user: true });
-    if (body.kind === 'content') {
-      const sub = await fetch(`${ELEVEN}/user/subscription`, { headers: { 'xi-api-key': key } }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-      if (sub && sub.character_limit > 0 && sub.character_count / sub.character_limit >= CONTENT_SHARE)
-        return json(429, { error: 'Rezerwa limitu ElevenLabs zostaje na rozmowy z AI.', quota: true, reserve: true });
-    }
-    const r = await fetch(`${ELEVEN}/text-to-speech/${voice}?output_format=mp3_44100_64`, {
-      method: 'POST',
-      headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-      body: JSON.stringify({ text, model_id: ELEVEN_MODEL, language_code: 'it', voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
-    });
-    if (!r.ok) {
-      const err = await r.json().catch(() => ({}));
-      if (isQuota(r.status, err)) return json(429, { error: 'Limit ElevenLabs na ten miesiąc wyczerpany.', quota: true });
-      return json(502, { error: err?.detail?.message ?? `Błąd ElevenLabs (${r.status}).` });
-    }
-    audio = new Uint8Array(await r.arrayBuffer());
-    await sb.rpc('bump_usage', { p_tokens: 0, p_chars: text.length }).then(() => undefined, () => undefined);
-  } else {
-    const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${key}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        input: { text },
-        voice: { languageCode: 'it-IT', name: GOOGLE_VOICE },
-        audioConfig: { audioEncoding: 'MP3', speakingRate: 0.95 },
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.audioContent) return json(502, { error: data?.error?.message ?? 'Błąd syntezy mowy.' });
-    audio = decodeBase64(data.audioContent);
+  // dzienny limit znaków na użytkownika (z deklarowanego czasu nauki); po nim aplikacja czyta głosem telefonu
+  const { data: lim } = await sb.rpc('user_limits');
+  if (lim && lim.tts_chars != null && lim.used_chars + text.length > lim.tts_chars)
+    return json(429, { error: 'Na dziś wykorzystałeś limit głosu ElevenLabs. Do jutra wymowę czyta głos telefonu.', quota: true, user: true });
+  const r = await fetch(`${ELEVEN}/text-to-speech/${voice}?output_format=mp3_44100_64`, {
+    method: 'POST',
+    headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+    body: JSON.stringify({ text, model_id: ELEVEN_MODEL, language_code: 'it', voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
+  });
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}));
+    if (isQuota(r.status, err)) return json(429, { error: 'Limit ElevenLabs na ten miesiąc wyczerpany.', quota: true });
+    return json(502, { error: err?.detail?.message ?? `Błąd ElevenLabs (${r.status}).` });
   }
+  const audio = new Uint8Array(await r.arrayBuffer());
+  await sb.rpc('bump_usage', { p_tokens: 0, p_chars: text.length }).then(() => undefined, () => undefined);
 
   if (body.direct) return new Response(new Blob([audio as BlobPart]), { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' } });
 

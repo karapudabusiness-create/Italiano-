@@ -15,7 +15,7 @@ Na telefonie otwórz link i wybierz „Dodaj do ekranu początkowego”.
 - **Dzienny plan:** ok. 60 minut podzielone na bloki, które można robić w ciągu dnia. Liczy się tylko aktywny czas.
 - **Test na start i „Znam to”:** pomijanie materiału znanego dzięki hiszpańskiemu.
 - **Gramatyka i zdania:** ćwiczenia z luką (rodzajniki, przyimki, końcówki, essere/avere), tłumaczenie całych zdań z oceną AI.
-- **Zeszyt błędów, szacowany poziom CEFR, cele tygodniowe, przypomnienia push** (pg_cron + web push), **naturalny głos** (Google TTS z cache w Storage), **ocena wymowy** słowo po słowie.
+- **Zeszyt błędów, szacowany poziom CEFR, cele tygodniowe, przypomnienia push** (pg_cron + web push), **naturalny głos** (ElevenLabs z cache w Storage), **ocena wymowy** słowo po słowie.
 
 ## Moduły AI (Claude)
 
@@ -29,7 +29,7 @@ Scenki i rozmowa z poprawkami, ocena pisania, dialogi do słuchania, zdania pod 
 | Dane | Supabase Postgres: `progress` (dokument postępu), `day_logs` (dziennik dzienny), RLS per użytkownik |
 | Logowanie | Supabase Auth (e-mail + hasło) |
 | AI | Supabase Edge Function `ai` → API Claude (klucz w sekretach Supabase) |
-| Głos | Edge Function `tts` → Google Cloud TTS, nagrania w bucket `tts` (opcjonalnie: `GOOGLE_TTS_API_KEY`) |
+| Głos | Edge Function `tts` → ElevenLabs (`ELEVENLABS_API_KEY`), nagrania w bucket `tts`; awaryjnie głos systemowy telefonu |
 | Przypomnienia | Edge Function `push` + pg_cron co 15 min, klucze VAPID generowane automatycznie |
 | Hosting | Vercel (wdrożenie z GitHuba po każdym pushu); stary adres GitHub Pages przekierowuje |
 

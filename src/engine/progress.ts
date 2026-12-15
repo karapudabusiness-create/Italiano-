@@ -25,7 +25,7 @@ export interface Settings {
   voice: 'cloud' | 'device';
   /** głos ElevenLabs w rozmowach z AI (id); brak = pierwszy dostępny */
   elevenVoice?: string;
-  /** kto czyta słówka, zdania i dialogi: ElevenLabs (plan płatny) albo Google */
+  /** dawniej wybór ElevenLabs/Google dla treści kursu; nieużywane — wszystko czyta ElevenLabs */
   contentVoice?: 'eleven' | 'google';
   pushMorning: number;
   pushEvening: number;

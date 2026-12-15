@@ -113,7 +113,7 @@ function LimitsLine({ minutes }: { minutes: number }) {
         <div className={"bar" + (tts >= 90 ? " warn" : "")}><i style={{ width: `${tts}%` }} /></div>
         <b>{tts}%</b>
       </div>
-      <p className="muted">Po wyczerpaniu: AI wraca jutro, a wymowa przechodzi na głos Google. Powtórki i lekcje działają zawsze.</p>
+      <p className="muted">Po wyczerpaniu: AI wraca jutro, a wymowę do jutra czyta głos telefonu. Powtórki i lekcje działają zawsze.</p>
     </div>
   );
 }
@@ -193,7 +193,7 @@ function Settings() {
         <label className="fld">
           <span>Głos</span>
           <select value={s.voice} onChange={(e) => set({ voice: e.target.value as 'cloud' | 'device' })}>
-            <option value="cloud">Naturalny (chmura)</option>
+            <option value="cloud">ElevenLabs (naturalny)</option>
             <option value="device">Systemowy telefonu</option>
           </select>
         </label>
