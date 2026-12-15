@@ -39,10 +39,11 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 /** Jedno zapytanie (bez strumienia). noThinking: jawnie wyłącza rozumowanie modelu, żeby limit tokenów szedł na odpowiedź. */
-/** zużyte tokeny w tym żądaniu (łącznie z ponowieniami), doliczane do limitu użytkownika */
-const meter = { tokens: 0 };
+/** zużyte tokeny JEDNEGO żądania (łącznie z ponowieniami), doliczane do limitu użytkownika.
+ *  Osobny licznik na każde żądanie: wspólny licznik w module liczył podwójnie zapytania obsługiwane równocześnie. */
+type Meter = { tokens: number };
 
-async function callApi(key: string, payload: Record<string, unknown>, noThinking: boolean): Promise<ApiResult> {
+async function callApi(meter: Meter, key: string, payload: Record<string, unknown>, noThinking: boolean): Promise<ApiResult> {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -65,23 +66,23 @@ async function callApi(key: string, payload: Record<string, unknown>, noThinking
  * Odpowiedź z zabezpieczeniem przed pustym wynikiem: jeśli model zużył limit tokenów zanim napisał tekst
  * (np. na wewnętrzne rozumowanie), ponawiamy z większym limitem i wyłączonym rozumowaniem.
  */
-async function complete(key: string, payload: Record<string, unknown>, fast = false): Promise<ApiResult> {
+async function complete(meter: Meter, key: string, payload: Record<string, unknown>, fast = false): Promise<ApiResult> {
   if (fast) {
-    const f = await callApi(key, payload, true);
+    const f = await callApi(meter, key, payload, true);
     // model może nie przyjmować parametru thinking — wtedy zwykła ścieżka
     if (f.ok && f.stopReason === 'max_tokens') {
-      const more = await callApi(key, { ...payload, max_tokens: Math.min(Number(payload.max_tokens) * 3, 8000) }, true);
+      const more = await callApi(meter, key, { ...payload, max_tokens: Math.min(Number(payload.max_tokens) * 3, 8000) }, true);
       return more.ok ? more : f;
     }
     if (f.ok || f.status !== 400) return f;
   }
-  let r = await callApi(key, payload, false);
+  let r = await callApi(meter, key, payload, false);
   // pusta albo ucięta w połowie (limit tokenów) odpowiedź: ponawiamy z większym limitem i bez rozumowania
   if (!r.ok || (r.text.trim() && r.stopReason !== 'max_tokens')) return r;
   const bigger = { ...payload, max_tokens: Math.min(Number(payload.max_tokens) * 4, 8000) };
-  r = await callApi(key, bigger, true);
+  r = await callApi(meter, key, bigger, true);
   // model może nie przyjmować parametru thinking — wtedy sam większy limit
-  if (!r.ok && r.status === 400) r = await callApi(key, bigger, false);
+  if (!r.ok && r.status === 400) r = await callApi(meter, key, bigger, false);
   return r;
 }
 
@@ -106,9 +107,13 @@ Deno.serve(async (req) => {
   const { data: lim } = await sb.rpc('user_limits');
   if (lim && lim.ai_tokens != null && lim.used_tokens >= lim.ai_tokens)
     return json(429, { error: 'Na dziś wykorzystałeś limit AI dopasowany do Twojego planu nauki. Wróci jutro, a powtórki i lekcje działają dalej.', limit: true });
-  meter.tokens = 0;
+  const meter: Meter = { tokens: 0 };
   // doliczenie zużycia po odpowiedzi; błąd zapisu nie psuje odpowiedzi
-  const charge = () => (meter.tokens > 0 ? sb.rpc('bump_usage', { p_tokens: meter.tokens, p_chars: 0 }).then(() => undefined, () => undefined) : Promise.resolve());
+  const charge = () => {
+    const t = meter.tokens;
+    meter.tokens = 0; // rozliczone dokładnie raz
+    return t > 0 ? sb.rpc('bump_usage', { p_tokens: t, p_chars: 0 }).then(() => undefined, () => undefined) : Promise.resolve();
+  };
 
   let body: Body;
   try {
@@ -169,7 +174,7 @@ Deno.serve(async (req) => {
           }
           // strumień bez tekstu (np. limit zużyty na rozumowanie) — dopytujemy zwykłym zapytaniem
           if (!gotText) {
-            const r = await complete(key, payload);
+            const r = await complete(meter, key, payload);
             if (r.text.trim()) controller.enqueue(enc.encode(r.text));
           }
         } finally {
@@ -181,7 +186,7 @@ Deno.serve(async (req) => {
     return new Response(out, { headers: { ...CORS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' } });
   }
 
-  const r = await complete(key, payload, body.fast === true);
+  const r = await complete(meter, key, payload, body.fast === true);
   await charge();
   if (!r.ok) return json(r.status, { error: r.error ?? 'Błąd API Claude.' });
   if (!r.text.trim())
