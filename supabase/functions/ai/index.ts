@@ -69,10 +69,15 @@ async function complete(key: string, payload: Record<string, unknown>, fast = fa
   if (fast) {
     const f = await callApi(key, payload, true);
     // model może nie przyjmować parametru thinking — wtedy zwykła ścieżka
+    if (f.ok && f.stopReason === 'max_tokens') {
+      const more = await callApi(key, { ...payload, max_tokens: Math.min(Number(payload.max_tokens) * 3, 8000) }, true);
+      return more.ok ? more : f;
+    }
     if (f.ok || f.status !== 400) return f;
   }
   let r = await callApi(key, payload, false);
-  if (!r.ok || r.text.trim()) return r;
+  // pusta albo ucięta w połowie (limit tokenów) odpowiedź: ponawiamy z większym limitem i bez rozumowania
+  if (!r.ok || (r.text.trim() && r.stopReason !== 'max_tokens')) return r;
   const bigger = { ...payload, max_tokens: Math.min(Number(payload.max_tokens) * 4, 8000) };
   r = await callApi(key, bigger, true);
   // model może nie przyjmować parametru thinking — wtedy sam większy limit

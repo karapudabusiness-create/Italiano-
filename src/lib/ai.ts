@@ -51,11 +51,19 @@ export function parseJson<T>(text: string): T {
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
   if (start < 0 || end < start) throw new AiError('AI nie zwróciło danych w oczekiwanym formacie.');
-  return JSON.parse(cleaned.slice(start, end + 1)) as T;
+  const raw = cleaned.slice(start, end + 1);
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    // częsty drobiazg modeli: przecinek przed } albo ]
+    return JSON.parse(raw.replace(/,\s*([}\]])/g, '$1')) as T;
+  }
 }
 
 export async function askJson<T>(system: string, messages: Msg[] | string, opts: AskOpts = {}) {
-  const sys = system + '\n\nOdpowiadaj WYŁĄCZNIE poprawnym obiektem JSON, bez komentarzy i bez bloków kodu.';
+  const sys = system + '\n\nOdpowiadaj WYŁĄCZNIE poprawnym obiektem JSON, bez komentarzy i bez bloków kodu. W tekstach wewnątrz JSON nie używaj znaku " (cudzysłowy pisz jako „…”).';
+  // dane w JSON nie potrzebują rozumowania modelu, za to potrzebują zapasu tokenów, żeby nie zostały ucięte w połowie
+  opts = { fast: true, ...opts, maxTokens: Math.max(opts.maxTokens ?? 1200, 1200) };
   const text = await ask(sys, messages, opts);
   try {
     return parseJson<T>(text);
@@ -64,8 +72,8 @@ export async function askJson<T>(system: string, messages: Msg[] | string, opts:
     const fixed = await ask(sys, [
       ...(typeof messages === 'string' ? [{ role: 'user' as const, content: messages }] : messages),
       { role: 'assistant', content: text },
-      { role: 'user', content: 'To nie był poprawny JSON. Zwróć ten sam wynik jako jeden poprawny obiekt JSON.' },
-    ], opts);
+      { role: 'user', content: 'To nie był poprawny (albo kompletny) JSON. Zwróć cały wynik od nowa jako jeden poprawny obiekt JSON, krócej, jeśli trzeba.' },
+    ], { ...opts, maxTokens: Math.min((opts.maxTokens ?? 1200) * 2, 4000) });
     return parseJson<T>(fixed);
   }
 }

@@ -97,3 +97,25 @@ test('rozmowa na żywo: zawieszony mikrofon prosi o stuknięcie i po nim słucha
   await expect(page.getByText('Buongiorno, un biglietto per Firenze')).toBeVisible();
   await expect(page.getByText(/Risposta numero 1/)).toBeVisible({ timeout: 15000 });
 });
+
+test('ucięta odpowiedź AI przy tworzeniu sytuacji: jedna naprawa i sytuacja się pokazuje', async ({ page }) => {
+  let calls = 0;
+  await mockBackend(page, (body) => {
+    const last = body.messages[body.messages.length - 1].content;
+    if (last.includes('Wymyśl krótką sytuację')) {
+      calls++;
+      return '{"title":"Kasa na Termini","situation_pl":"Jesteś w kasie.","goal_pl":"Kup bil'; // ucięte w połowie
+    }
+    if (last.includes('poprawny (albo kompletny) JSON')) {
+      calls++;
+      return { title: 'Kasa na Termini', situation_pl: 'Jesteś w kasie.', goal_pl: 'Kup bilet.', role: 'kasjer', opening_it: 'Buongiorno!', twist: 'opóźnienie', phrases: [] };
+    }
+    return { score: 5, goal_done: false, good: '', work: '', words: [] };
+  });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'AI', exact: true }).click();
+  await page.getByRole('button', { name: /Rozmowa na żywo/ }).click();
+  await expect(page.getByText('Kasa na Termini')).toBeVisible();
+  await expect(page.getByText('nie zwróciło danych')).toHaveCount(0);
+  expect(calls).toBe(2);
+});
