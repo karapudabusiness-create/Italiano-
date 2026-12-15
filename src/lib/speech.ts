@@ -143,8 +143,11 @@ function getPlayer() {
   return player;
 }
 
+let unlocking = false;
+let deviceWarmed = false;
 function unlock() {
-  if (unlocked) return;
+  if (unlocked || unlocking) return;
+  unlocking = true;
   const p = getPlayer();
   p.src = SILENT;
   p.play()
@@ -154,9 +157,13 @@ function unlock() {
     })
     .catch(() => {
       /* spróbujemy przy następnym stuknięciu */
+    })
+    .finally(() => {
+      unlocking = false;
     });
-  // głos systemowy na iOS też wymaga pierwszego wywołania w reakcji na gest
-  if ('speechSynthesis' in window) {
+  // głos systemowy na iOS też wymaga pierwszego wywołania w reakcji na gest — wystarczy raz
+  if (!deviceWarmed && 'speechSynthesis' in window) {
+    deviceWarmed = true;
     const u = new SpeechSynthesisUtterance(' ');
     u.volume = 0;
     speechSynthesis.speak(u);
@@ -164,17 +171,26 @@ function unlock() {
 }
 
 if (typeof window !== 'undefined') {
+  // tylko stuknięcia: odblokowanie przy każdym naciśnięciu klawisza spowalniało pisanie na iPhonie
   const onGesture = () => {
     unlock();
     if (unlocked) {
       window.removeEventListener('pointerdown', onGesture, true);
       window.removeEventListener('touchend', onGesture, true);
-      window.removeEventListener('keydown', onGesture, true);
     }
   };
   window.addEventListener('pointerdown', onGesture, true);
   window.addEventListener('touchend', onGesture, true);
-  window.addEventListener('keydown', onGesture, true);
+}
+
+/** Zwalnia odtwarzacz, żeby mikrofon dostał dźwięk (iPhone po odtwarzaniu potrafi „nie słyszeć”) */
+export function releaseAudio() {
+  if (!player) return;
+  player.pause();
+  if (unlocked) {
+    player.removeAttribute('src');
+    player.load();
+  }
 }
 
 /** Odtwarza plik dźwiękowy wspólnym odtwarzaczem; false = nie udało się (wtedy używamy innego głosu) */
@@ -350,6 +366,9 @@ type Rec = {
   continuous: boolean;
   start(): void;
   stop(): void;
+  abort(): void;
+  onstart: (() => void) | null;
+  onaudiostart: (() => void) | null;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
@@ -360,18 +379,41 @@ const RecCtor = (window as unknown as { SpeechRecognition?: new () => Rec; webki
 
 export const sttSupported = () => !!RecCtor;
 
-/** Nasłuch po włosku; zwraca funkcję stop. onText dostaje cały dotychczasowy transkrypt. */
-export function listen(onText: (t: string, final: boolean) => void, onEnd: (err?: string) => void) {
+/**
+ * Nasłuch po włosku; zwraca funkcję stop (abort=true porzuca nagranie bez wyniku).
+ * onText dostaje cały dotychczasowy transkrypt, onEnd wywoływane jest dokładnie raz.
+ * onStart: mikrofon naprawdę zaczął słuchać (pozwala wykryć nieudany start).
+ */
+export function listen(onText: (t: string, final: boolean) => void, onEnd: (err?: string) => void, opts: { onStart?: () => void } = {}) {
   if (!RecCtor) {
     onEnd('Ta przeglądarka nie obsługuje rozpoznawania mowy.');
     return () => {};
   }
+  stopSpeaking();
+  releaseAudio();
   const r = new RecCtor();
   r.lang = 'it-IT';
   r.interimResults = true;
   r.maxAlternatives = 1;
   r.continuous = false;
+  let ended = false;
+  const end = (err?: string) => {
+    if (ended) return;
+    ended = true;
+    r.onresult = r.onerror = r.onend = null;
+    r.onstart = r.onaudiostart = null;
+    onEnd(err);
+  };
+  let startedFlag = false;
+  const started = () => {
+    if (startedFlag || ended) return;
+    startedFlag = true;
+    opts.onStart?.();
+  };
+  r.onstart = started;
+  r.onaudiostart = started;
   r.onresult = (e) => {
+    started();
     let txt = '';
     let fin = false;
     for (let i = 0; i < e.results.length; i++) {
@@ -380,10 +422,24 @@ export function listen(onText: (t: string, final: boolean) => void, onEnd: (err?
     }
     onText(txt.trim(), fin);
   };
-  r.onerror = (e) => onEnd(e.error === 'not-allowed' ? 'Brak zgody na mikrofon.' : e.error);
-  r.onend = () => onEnd();
-  r.start();
-  return () => r.stop();
+  r.onerror = (e) => end(e.error === 'not-allowed' ? 'Brak zgody na mikrofon.' : e.error === 'no-speech' || e.error === 'aborted' ? undefined : e.error);
+  r.onend = () => end();
+  try {
+    r.start();
+  } catch {
+    end('Mikrofon jest zajęty. Stuknij jeszcze raz.');
+  }
+  return (abort = false) => {
+    if (ended) return;
+    try {
+      if (abort) {
+        r.abort();
+        end();
+      } else r.stop();
+    } catch {
+      end();
+    }
+  };
 }
 
 /**

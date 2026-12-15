@@ -576,3 +576,6 @@ html.locked, html.locked body { overflow: hidden; overscroll-behavior: none; }
 .push-slots li .muted { font-size: 13px; }
 .push-ic { width: 34px; height: 34px; border-radius: 17px; background: light-dark(#fdf3c8, #3a3214); color: var(--ink); display: grid; place-items: center; flex-shrink: 0; }
 .push-actions { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.fb-audio { gap: 8px; flex-wrap: nowrap; justify-content: space-between; margin-top: 4px; }
+.chip.static { cursor: default; border-style: solid; color: var(--ink); border-color: var(--line); }
+.live-phrases summary { cursor: pointer; color: var(--blue); margin-bottom: 4px; }

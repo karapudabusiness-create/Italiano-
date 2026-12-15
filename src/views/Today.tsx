@@ -23,7 +23,7 @@ const BLOCKS: { kind: ActivityKind; title: string; sub: string; share: number; a
   { kind: 'rev', title: 'Powtórki', sub: 'Najlepiej rano, karty zaplanowane na dziś', share: 0.25, action: 'rev' },
   { kind: 'new', title: 'Nowa lekcja', sub: 'Nowe słowa i gramatyka w bloku do 8 kart', share: 0.35, action: 'new' },
   { kind: 'ai', title: 'Rozmowa i pisanie z AI', sub: 'Scenki, pisanie, słuchanie', share: 0.25, action: 'ai' },
-  { kind: 'quick', title: 'Szybkie 5 minut', sub: 'Wieczorem albo w kolejce, powtórz kilka razy', share: 0.15, action: 'quick' },
+  { kind: 'quick', title: 'Szybka sesja', sub: 'Krótkie sesje po ok. 5 minut, wieczorem albo w kolejce', share: 0.15, action: 'quick' },
 ];
 
 export function Today({ start, openAi, startExam }: Props) {
@@ -125,6 +125,7 @@ export function Today({ start, openAi, startExam }: Props) {
                 <span className="mins">
                   {done} / {target} min{b.kind === 'rev' && pace.due ? ` · ${pace.due} kart czeka` : ''}
                   {b.kind === 'new' ? ` · zostało ${pace.left} nowych` : ''}
+                  {b.kind === 'quick' && target > 5 ? ` · ok. ${Math.round(target / 5)}× po 5 min` : ''}
                 </span>
               </div>
               <button className="btn small primary" onClick={() => (b.action === 'ai' ? openAi() : start(b.action))}>

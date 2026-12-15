@@ -193,3 +193,59 @@ test('wejście bez konta bez wcześniejszej zgody pokazuje pole zgody przy przyc
   await skip.click();
   await expect(page.getByText('Pytanie 1 z 8')).toBeVisible();
 });
+
+test('głos tylko na stuknięcie: nic nie gra samo, po każdej odpowiedzi jest głośnik, przy wpisywaniu są włoskie znaki', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __spoken: string[] };
+    w.__spoken = [];
+    const orig = speechSynthesis.speak.bind(speechSynthesis);
+    speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
+      if (u.text.trim()) w.__spoken.push(u.text);
+      orig(u);
+    };
+  });
+  const spoken = () => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken.length);
+  const errors = trackErrors(page);
+  await openApp(page);
+  await page.getByRole('button', { name: 'Pomiń' }).click();
+  await page.locator('.block').nth(1).getByRole('button').click();
+  await page.getByRole('button', { name: 'Rozumiem, ćwiczymy' }).click();
+  await expect(page.locator('.word')).toBeVisible();
+  let typed = 0;
+  for (let i = 0; i < 160 && !(await page.getByRole('button', { name: 'Gotowe' }).isVisible().catch(() => false)); i++) {
+    if (await page.locator('.answer input, .answer textarea').first().isVisible().catch(() => false)) {
+      await expect(page.locator('.accents button', { hasText: 'à' })).toBeVisible();
+      typed++;
+    }
+    await answerOne(page);
+    expect(await spoken()).toBe(0);
+  }
+  expect(typed).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('kafelek szybkiej sesji nie obiecuje 5 minut przy celu dziennym na 9 minut', async ({ page }) => {
+  await openApp(page);
+  const tile = page.locator('.block').filter({ hasText: 'Szybka sesja' });
+  await expect(tile).toContainText('po ok. 5 minut');
+  await expect(tile).not.toContainText('Szybkie 5 minut');
+});
+
+test('po odpowiedzi w ćwiczeniu jest głośnik z poprawną odpowiedzią', async ({ page }) => {
+  await openApp(page);
+  await page.getByRole('button', { name: 'Pomiń' }).click();
+  await page.locator('.block').nth(1).getByRole('button').click();
+  await page.getByRole('button', { name: 'Rozumiem, ćwiczymy' }).click();
+  // wprowadzenia pomijamy aż do pierwszego ćwiczenia
+  for (let i = 0; i < 20 && (await page.getByRole('button', { name: 'Zapamiętane, sprawdź mnie' }).isVisible().catch(() => false)); i++)
+    await page.getByRole('button', { name: 'Zapamiętane, sprawdź mnie' }).click();
+  const choice = page.locator('.choice').first();
+  if (await choice.isVisible().catch(() => false)) await choice.click();
+  else {
+    await page.locator('.answer input, .answer textarea').first().fill('ciao');
+    await page.getByRole('button', { name: 'Sprawdź' }).click();
+    const self = page.getByRole('button', { name: 'Miałem źle' });
+    if (await self.isVisible().catch(() => false)) await self.click();
+  }
+  await expect(page.locator('.feedback .fb-audio .speaker').first()).toBeVisible();
+});

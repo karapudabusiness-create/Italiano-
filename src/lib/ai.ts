@@ -86,6 +86,39 @@ export function langHint() {
   return 'Porównuj z polskim, gdy to pomaga.';
 }
 
+export interface LearnerLevel {
+  /** ile kart (słów, odmian, reguł) uczeń już wprowadził */
+  known: number;
+  /** poziom opisowy do promptów */
+  cefr: 'pre-A1' | 'A1' | 'A1+' | 'A2' | 'A2+';
+  /** początkujący: AI ma podawać tłumaczenia i podpowiedzi od razu */
+  beginner: boolean;
+}
+
+/** Poziom ucznia z liczby opanowanych kart (prosto i przewidywalnie, bez zgadywania przez AI) */
+export function learnerLevel(): LearnerLevel {
+  const st = getState().progress.cards;
+  const known = Object.values(st).filter((c) => c.stage >= 1 || c.reps >= 1).length;
+  const cefr = known < 60 ? 'pre-A1' : known < 200 ? 'A1' : known < 450 ? 'A1+' : known < 900 ? 'A2' : 'A2+';
+  return { known, cefr, beginner: known < 200 };
+}
+
+/** Twarde zasady dla AI: co uczeń na tym poziomie jest w stanie zrozumieć i powiedzieć */
+export function levelRules(lv = learnerLevel()) {
+  const base = `POZIOM UCZNIA: ${lv.cefr} (zna ok. ${lv.known} słów i form). Wszystko, co piszesz po włosku, i każde zadanie dla ucznia MUSI być wykonalne na tym poziomie.`;
+  if (lv.cefr === 'pre-A1')
+    return `${base}
+Zasady: używaj prawie wyłącznie słów z listy znanych słów; najwyżej 1 nowe słowo naraz. Zdania 3–6 słów, tylko czas teraźniejszy, tylko 1. i 2. osoba (io, tu) i forma grzecznościowa Lei, jeśli była w przerobionych tematach. Żadnych czasów przeszłych, trybu warunkowego ani zdań złożonych. Zadania mają wymagać od ucznia 1–3 bardzo prostych zdań, które da się ułożyć ze znanych słów.`;
+  if (lv.cefr === 'A1')
+    return `${base}
+Zasady: opieraj się na znanych słowach, najwyżej 2 nowe słowa w kwestii. Zdania do 8 słów, czas teraźniejszy; inne czasy tylko jeśli widać je w przerobionych tematach. Bez idiomów i zdań złożonych. Zadania dla ucznia: 2–4 proste zdania.`;
+  if (lv.cefr === 'A1+')
+    return `${base}
+Zasady: głównie znane słowa, nowe oszczędnie (2–3 na kwestię). Zdania do 10–12 słów, gramatyka tylko z przerobionych tematów. Zadania: 3–5 prostych zdań.`;
+  return `${base}
+Zasady: proste, naturalne zdania (do ok. 15 słów), gramatyka z przerobionych tematów, nowe słowa dozwolone, ale wynikające z kontekstu.`;
+}
+
 /** Kontekst ucznia dołączany do każdego promptu, żeby AI trzymało się jego poziomu i znanych słów */
 export function learnerContext(cards: Map<string, Card>, unitTitles: string[]) {
   const { progress } = getState();
@@ -98,12 +131,19 @@ export function learnerContext(cards: Map<string, Card>, unitTitles: string[]) {
     .map((c) => c.it)
     .join(', ');
   const days = Math.max(1, Math.round((Date.now() - progress.createdAt) / 86_400_000));
+  const verbs = [...cards.values()]
+    .filter((c) => st[c.id] && c.kind === 'cj')
+    .map((c) => `${c.it}${c.tense && c.tense !== 'presente' ? ` (${c.tense})` : ''}`)
+    .slice(0, 40)
+    .join(', ');
   return [
     learnerLine() + ' Uczy się włoskiego od ' + days + ' dni.',
     prof ? 'O uczniu i jego celu: ' + (progress.plan?.note || prof.description) : '',
     prof?.goals.length ? 'Po co się uczy: ' + prof.goals.join(', ') + '.' : '',
     'Przerobione tematy: ' + (unitTitles.join('; ') || 'dopiero zaczyna') + '.',
     'Znane słowa i zwroty (używaj ich, dokładaj nowe oszczędnie): ' + (known || 'brak') + '.',
+    'Odmiany czasowników, które ćwiczył: ' + (verbs || 'jeszcze żadnych') + '.',
+    levelRules(),
     'Wyjaśnienia pisz po polsku, krótko. ' + langHint(),
   ]
     .filter(Boolean)

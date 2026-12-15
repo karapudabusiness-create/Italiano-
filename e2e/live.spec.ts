@@ -29,3 +29,71 @@ test('rozmowa na żywo: sytuacja, strumień odpowiedzi, poprawka i ocena', async
   await expect(page.getByText('il binario')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+/** Udawany mikrofon: każdy start „słyszy” kolejną wypowiedź; tryb hang = mikrofon nie startuje (jak bez stuknięcia na iPhonie) */
+async function fakeMic(page: import('@playwright/test').Page, opts: { hangFirst?: boolean } = {}) {
+  // czysty JavaScript jako tekst: kompilator testów nie dołoży funkcji pomocniczych spoza skryptu
+  await page.addInitScript({
+    content: `(() => {
+      const said = ['Buongiorno, un biglietto per Firenze', 'Andata e ritorno, grazie', 'Va bene, grazie mille', 'Arrivederci'];
+      const hangFirst = ${opts.hangFirst ? 'true' : 'false'};
+      let n = 0, starts = 0;
+      function Rec() {
+        const self = this;
+        self.onresult = self.onend = self.onstart = self.onaudiostart = self.onerror = null;
+        self.start = function () {
+          starts++;
+          window.__micStarts = starts;
+          if (hangFirst && starts === 1) return; // mikrofon nie rusza, jak bez stuknięcia na iPhonie
+          setTimeout(function () { self.onstart && self.onstart(); }, 20);
+          setTimeout(function () {
+            const res = [{ transcript: said[n++ % said.length] }];
+            res.isFinal = true;
+            self.onresult && self.onresult({ results: [res] });
+            self.onend && self.onend();
+          }, 150);
+        };
+        self.stop = function () { self.onend && self.onend(); };
+        self.abort = function () { self.onend && self.onend(); };
+      }
+      window.SpeechRecognition = Rec;
+      window.webkitSpeechRecognition = Rec;
+    })();`,
+  });
+}
+
+const liveReply = (body: { stream?: boolean; messages: { content: string }[] }) => {
+  if (body.stream) return `Risposta numero ${body.messages.filter((m) => (m as { role?: string }).role === 'user').length}. E poi?`;
+  const last = body.messages[body.messages.length - 1].content;
+  if (last.includes('Wymyśl krótką sytuację'))
+    return { title: 'Kasa na Termini', situation_pl: 'Jesteś w kasie.', goal_pl: 'Kup bilet.', role: 'kasjer', opening_it: 'Buongiorno! Dove va?', twist: 'opóźnienie', phrases: [{ it: 'un biglietto per…', pl: 'bilet do…' }] };
+  if (last.includes('Wypowiedź ucznia')) return { ok: true, corrected: '', explain: '', tags: [] };
+  return { score: 8, goal_done: true, good: 'ok', work: 'ok', words: [] };
+};
+
+test('rozmowa na żywo: mikrofon słucha także po drugiej i trzeciej odpowiedzi AI', async ({ page }) => {
+  await mockBackend(page, liveReply); // usuwa mikrofon przeglądarki, więc udawany dodajemy po nim
+  await fakeMic(page);
+  await page.goto('./');
+  await page.getByRole('button', { name: 'AI', exact: true }).click();
+  await page.getByRole('button', { name: /Rozmowa na żywo/ }).click();
+  await expect(page.getByText('un biglietto per…')).toBeVisible(); // gotowe zwroty na poziomie ucznia
+  await page.getByRole('button', { name: 'Zaczynamy' }).click();
+  await expect(page.getByText('Buongiorno, un biglietto per Firenze')).toBeVisible();
+  await expect(page.getByText('Andata e ritorno, grazie')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('Va bene, grazie mille')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(/Risposta numero 3/)).toBeVisible({ timeout: 15000 });
+});
+
+test('rozmowa na żywo: zawieszony mikrofon prosi o stuknięcie i po nim słucha', async ({ page }) => {
+  await mockBackend(page, liveReply);
+  await fakeMic(page, { hangFirst: true });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'AI', exact: true }).click();
+  await page.getByRole('button', { name: /Rozmowa na żywo/ }).click();
+  await page.getByRole('button', { name: 'Zaczynamy' }).click();
+  await expect(page.getByText('Stuknij mikrofon i mów.')).toBeVisible({ timeout: 8000 });
+  await page.getByRole('button', { name: 'Mikrofon' }).click();
+  await expect(page.getByText('Buongiorno, un biglietto per Firenze')).toBeVisible();
+  await expect(page.getByText(/Risposta numero 1/)).toBeVisible({ timeout: 15000 });
+});

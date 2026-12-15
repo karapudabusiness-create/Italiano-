@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { askJson, aiAvailable, learnerContext, type Msg } from '../lib/ai';
+import { askJson, aiAvailable, learnerContext, learnerLevel, type Msg } from '../lib/ai';
+import { AccentBar } from '../components/AccentBar';
 import { activity, resetActivity, recordAnswer, useApp } from '../lib/store';
 import { useCourse } from '../lib/useCourse';
 import { speak, listen, sttSupported, ttsSupported } from '../lib/speech';
@@ -104,6 +105,10 @@ function Chat() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [showPl, setShowPl] = useState<Record<number, boolean>>({});
+  // początkujący od razu widzą tłumaczenie kwestii AI
+  const [plDefault] = useState(() => learnerLevel().beginner);
+  const plShown = (i: number) => showPl[i] ?? plDefault;
+  const inputRef = useRef<HTMLInputElement>(null);
   const [summary, setSummary] = useState<{ score: number; good: string; work: string; words: { it: string; pl: string; es?: string }[] } | null>(null);
   const [added, setAdded] = useState(false);
   const [mic, setMic] = useState(false);
@@ -117,7 +122,7 @@ function Chat() {
 
   const system = (s: (typeof SCENES)[number]) =>
     learnerContext(course.cards, course.unitTitles) +
-    `\nProwadzisz scenkę po włosku. Twoja rola: ${s.role}. Mów naturalnie, ale prosto (A2): 1–3 krótkie zdania, zawsze zakończ pytaniem albo bodźcem do odpowiedzi. Nie przechodź na polski w replice.`;
+    `\nProwadzisz scenkę po włosku. Twoja rola: ${s.role}. Mów naturalnie, ale na poziomie ucznia (zasady wyżej): 1–2 krótkie zdania, zawsze zakończ prostym pytaniem, na które uczeń odpowie znanymi słowami. Nie przechodź na polski w replice. Podpowiedzi (hints) to gotowe, krótkie odpowiedzi ucznia na Twoje pytanie, ułożone ze znanych mu słów.`;
 
   const transcript = (ts: Turn[]): Msg[] => ts.map((t) => ({ role: t.role, content: t.it }));
 
@@ -214,9 +219,9 @@ function Chat() {
       <p className="eyebrow">{scene.t}</p>
       {turns.map((t, i) => (
         <div key={i} className={'msg ' + t.role}>
-          <div className="bubble" onClick={() => t.role === 'assistant' && setShowPl((s) => ({ ...s, [i]: !s[i] }))}>
+          <div className="bubble" onClick={() => t.role === 'assistant' && setShowPl((s) => ({ ...s, [i]: !plShown(i) }))}>
             {t.it}
-            {t.role === 'assistant' && showPl[i] && <span className="pl">{t.pl}</span>}
+            {t.role === 'assistant' && plShown(i) && <span className="pl">{t.pl}</span>}
           </div>
           {t.role === 'assistant' && (
             <div className="msg-tools">
@@ -225,8 +230,8 @@ function Chat() {
                   odsłuchaj
                 </button>
               )}
-              <button className="btn link" onClick={() => setShowPl((s) => ({ ...s, [i]: !s[i] }))}>
-                {showPl[i] ? 'ukryj tłumaczenie' : 'tłumaczenie'}
+              <button className="btn link" onClick={() => setShowPl((s) => ({ ...s, [i]: !plShown(i) }))}>
+                {plShown(i) ? 'ukryj tłumaczenie' : 'tłumaczenie'}
               </button>
             </div>
           )}
@@ -294,7 +299,7 @@ function Chat() {
               void send();
             }}
           >
-            <input value={val} onChange={(e) => setVal(e.target.value)} placeholder="Odpowiedz po włosku…" lang="it" autoCapitalize="sentences" disabled={busy} />
+            <input ref={inputRef} value={val} onChange={(e) => setVal(e.target.value)} placeholder="Odpowiedz po włosku…" lang="it" autoCapitalize="sentences" disabled={busy} />
             {sttSupported() && (
               <button
                 type="button"
@@ -316,6 +321,7 @@ function Chat() {
               Wyślij
             </button>
           </form>
+          <AccentBar target={inputRef} value={val} onChange={setVal} disabled={busy} />
           <div ref={endRef} />
           {turns.filter((t) => t.role === 'user').length >= 3 && (
             <button className="btn ghost" onClick={finish} disabled={busy}>
@@ -331,7 +337,9 @@ function Chat() {
 // ------------------------------------------------------------
 function Writing() {
   const course = useCourse();
-  const [task, setTask] = useState<{ task_pl: string; example_start: string } | null>(null);
+  const [task, setTask] = useState<{ task_pl: string; example_start: string; words: { it: string; pl: string }[] } | null>(null);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const minWords = learnerLevel().cefr === 'pre-A1' ? 3 : learnerLevel().beginner ? 5 : 8;
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -343,13 +351,13 @@ function Writing() {
     setRes(null);
     setText('');
     try {
-      const t = await askJson<{ task_pl?: string; example_start?: string }>(
+      const t = await askJson<{ task_pl?: string; example_start?: string; words?: { it: string; pl: string }[] }>(
         learnerContext(course.cards, course.unitTitles),
-        'Wymyśl jedno krótkie zadanie pisemne (3–5 zdań po włosku) dopasowane do przerobionych tematów oraz celu i sytuacji ucznia opisanych wyżej. JSON: {"task_pl":"polecenie po polsku","example_start":"przykładowy początek po włosku, 3–6 słów"}',
-        { tier: 'quick', maxTokens: 700 },
+        'Wymyśl jedno krótkie zadanie pisemne dopasowane do POZIOMU UCZNIA (zasady wyżej), przerobionych tematów oraz jego celu. Uczeń musi dać radę je wykonać samymi znanymi słowami i gramatyką, którą już ćwiczył — jeśli zna niewiele, poproś np. o przedstawienie się, zamówienie czegoś albo opis jednej rzeczy w 2–3 zdaniach. Polecenie ma jasno mówić, ile zdań napisać i o czym. Dodaj 5–8 przydatnych słów lub zwrotów do tego zadania (głównie znanych uczniowi). JSON: {"task_pl":"polecenie po polsku","example_start":"przykładowy początek po włosku, 2–5 słów","words":[{"it":"…","pl":"…"}]}',
+        { tier: 'quick', maxTokens: 800 },
       );
       if (!t?.task_pl?.trim()) throw new Error('AI nie podało zadania. Spróbuj ponownie.');
-      setTask({ task_pl: t.task_pl.trim(), example_start: (t.example_start ?? '').trim() });
+      setTask({ task_pl: t.task_pl.trim(), example_start: (t.example_start ?? '').trim(), words: Array.isArray(t.words) ? t.words.filter((w) => w?.it).slice(0, 8) : [] });
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Błąd');
     } finally {
@@ -364,7 +372,7 @@ function Writing() {
     try {
       const r = await askJson<NonNullable<typeof res>>(
         learnerContext(course.cards, course.unitTitles),
-        `Zadanie: ${task.task_pl}\nTekst ucznia:\n${text}\n\nPopraw tekst. JSON: {"score":0-10,"corrected":"cały poprawiony tekst, naturalny włoski","errors":[{"wrong":"fragment ucznia","right":"poprawnie","explain":"po polsku, krótko","tag":"jeden z: ${VALID_TAGS.join(', ')}"}],"comment":"1–2 zdania po polsku: co dobrze, co poprawić"}`,
+        `Zadanie: ${task.task_pl}\nTekst ucznia:\n${text}\n\nPopraw tekst. Oceniaj życzliwie, względem poziomu ucznia: proste, poprawne zdania to dobry wynik. Poprawiona wersja ma zostać prosta i bliska tekstowi ucznia, bez słów spoza jego poziomu. JSON: {"score":0-10,"corrected":"cały poprawiony tekst, naturalny włoski","errors":[{"wrong":"fragment ucznia","right":"poprawnie","explain":"po polsku, krótko","tag":"jeden z: ${VALID_TAGS.join(', ')}"}],"comment":"1–2 zdania po polsku: co dobrze, co poprawić"}`,
         { tier: 'default', maxTokens: 1500 },
       );
       setRes(r);
@@ -401,12 +409,25 @@ function Writing() {
           <p className="eyebrow">Zadanie</p>
           <p>{task.task_pl}</p>
           {task.example_start && <p className="muted small">Na początek: {task.example_start}…</p>}
+          {task.words.length > 0 && (
+            <>
+              <p className="eyebrow">Przydatne słowa</p>
+              <div className="hints">
+                {task.words.map((w) => (
+                  <span key={w.it} className="chip static">
+                    <b lang="it">{w.it}</b> {w.pl}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
       {!res && task && (
         <>
-          <textarea value={text} onChange={(e) => { setText(e.target.value); activity('ai'); }} rows={6} lang="it" placeholder="Scrivi qui…" />
-          <button className="btn primary" onClick={grade} disabled={busy || text.trim().split(/\s+/).length < 8}>
+          <textarea ref={areaRef} value={text} onChange={(e) => { setText(e.target.value); activity('ai'); }} rows={6} lang="it" placeholder="Scrivi qui…" />
+          <AccentBar target={areaRef} value={text} onChange={setText} disabled={busy} />
+          <button className="btn primary" onClick={grade} disabled={busy || text.trim().split(/\s+/).length < minWords}>
             {busy ? 'Sprawdzam…' : 'Sprawdź tekst'}
           </button>
         </>
@@ -464,7 +485,7 @@ function Listening() {
     try {
       const dlg = await askJson<Dialog>(
           learnerContext(course.cards, course.unitTitles),
-          'Napisz krótki, naturalny dialog po włosku (8–12 kwestii, dwie osoby A i B) w codziennej sytuacji z przerobionych tematów. Ok. 90% słów ma być znanych uczniowi. Dodaj 3 pytania sprawdzające rozumienie (po polsku, 3 odpowiedzi do wyboru) i 3–5 nowych słów. JSON: {"title":"tytuł po polsku","lines":[{"who":"A","it":"…","pl":"…"}],"questions":[{"q":"…","options":["…","…","…"],"answer":0}],"words":[{"it":"…","pl":"…"}]}',
+          'Napisz krótki dialog po włosku na POZIOMIE UCZNIA (zasady wyżej): dwie osoby A i B, codzienna sytuacja z przerobionych tematów; dla poziomu pre-A1 i A1 6–8 bardzo krótkich kwestii, wyżej 8–12. Ok. 90% słów ma być znanych uczniowi. Dodaj 3 pytania sprawdzające rozumienie (po polsku, 3 odpowiedzi do wyboru) i 3–5 nowych słów. JSON: {"title":"tytuł po polsku","lines":[{"who":"A","it":"…","pl":"…"}],"questions":[{"q":"…","options":["…","…","…"],"answer":0}],"words":[{"it":"…","pl":"…"}]}',
           { tier: 'default', maxTokens: 2500 },
         );
       if (!Array.isArray(dlg?.lines) || !dlg.lines.length) throw new Error('AI nie przygotowało dialogu. Spróbuj ponownie.');

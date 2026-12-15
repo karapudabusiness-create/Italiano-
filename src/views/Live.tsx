@@ -8,6 +8,7 @@ import { SpeechQueue, streamAsk } from '../lib/live';
 import { SentenceSplitter } from '../engine/text';
 import { TAG_LABEL, type ErrorTag } from '../engine/check';
 import { addConversationWords } from './aiTasks';
+import { AccentBar } from '../components/AccentBar';
 
 /** Sytuacja do odegrania — wymyślona przez AI albo opisana przez ucznia */
 interface Scenario {
@@ -17,6 +18,7 @@ interface Scenario {
   role: string; // kim jest AI
   opening_it: string; // pierwsza kwestia AI
   twist: string; // komplikacja wprowadzana w trakcie
+  phrases?: { it: string; pl: string }[]; // gotowe zwroty na start, na poziomie ucznia
 }
 
 interface Turn {
@@ -50,10 +52,15 @@ export function Live({ onExit }: { onExit: () => void }) {
   const [typed, setTyped] = useState('');
   const [autoMic, setAutoMic] = useState(sttSupported());
   const [showText, setShowText] = useState(true);
+  const [hint, setHint] = useState<string | null>(null);
+  const typedRef = useRef<HTMLInputElement>(null);
+  /** numer bieżącego nasłuchu: spóźnione zdarzenia starego mikrofonu nie psują nowego */
+  const listenId = useRef(0);
+  const heard = useRef('');
   const [summary, setSummary] = useState<{ score: number; good: string; work: string; goal_done: boolean; words: { it: string; pl: string; es?: string }[] } | null>(null);
   const [added, setAdded] = useState(false);
   const queue = useRef(new SpeechQueue(rate));
-  const stopMic = useRef<() => void>(() => {});
+  const stopMic = useRef<(abort?: boolean) => void>(() => {});
   const abort = useRef<AbortController | null>(null);
   const turnsRef = useRef<Turn[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
@@ -84,8 +91,8 @@ export function Live({ onExit }: { onExit: () => void }) {
       const s = await askJson<Scenario>(
         learnerContext(course.cards, course.unitTitles),
         `Wymyśl krótką sytuację do rozmowy po włosku. ${description?.trim() ? `Uczeń opisał ją tak: "${seed}".` : `Miejsce: ${seed}.`}
-Dopasuj ją do poziomu ucznia i przerobionych tematów. Ma być konkretny cel do osiągnięcia i jedna niespodziewana komplikacja w trakcie (np. brak miejsc, pomyłka, zmiana planów).
-JSON: {"title":"krótki tytuł po polsku","situation_pl":"2 zdania po polsku: gdzie jesteś i co się dzieje","goal_pl":"cel ucznia, 1 zdanie po polsku","role":"kim jesteś Ty (AI), po polsku, z charakterem","opening_it":"Twoja pierwsza kwestia po włosku, 1–2 krótkie zdania, kończy się pytaniem","twist":"komplikacja, po polsku"}`,
+Dopasuj ją do POZIOMU UCZNIA (zasady wyżej) i przerobionych tematów: cel ma być osiągalny znanymi słowami. Dla poziomu pre-A1 i A1 cel bardzo prosty (np. przywitać się i zamówić jedną rzecz), a komplikacja drobna. Ma być konkretny cel i jedna niespodziewana komplikacja w trakcie (np. brak miejsc, pomyłka, zmiana planów).
+JSON: {"title":"krótki tytuł po polsku","situation_pl":"2 zdania po polsku: gdzie jesteś i co się dzieje","goal_pl":"cel ucznia, 1 zdanie po polsku","role":"kim jesteś Ty (AI), po polsku, z charakterem","opening_it":"Twoja pierwsza kwestia po włosku, 1–2 krótkie zdania na poziomie ucznia, kończy się prostym pytaniem","twist":"komplikacja, po polsku","phrases":[{"it":"4–6 krótkich zwrotów po włosku, których uczeń użyje w tej rozmowie, na jego poziomie","pl":"tłumaczenie"}]}`,
         { tier: 'quick', maxTokens: 900 },
       );
       setScenario(s);
@@ -107,7 +114,7 @@ JSON: {"title":"krótki tytuł po polsku","situation_pl":"2 zdania po polsku: gd
   const system = (s: Scenario) =>
     `${learnerContext(course.cards, course.unitTitles)}
 Prowadzisz ROZMOWĘ GŁOSOWĄ po włosku. Twoja rola: ${s.role}. Sytuacja: ${s.situation_pl}. Cel ucznia: ${s.goal_pl}.
-Zasady: odpowiadaj WYŁĄCZNIE po włosku, 1–2 krótkie zdania (najwyżej ok. 25 słów), naturalnie jak w mówionej rozmowie, prostym językiem (A2). Bez emoji, bez nawiasów, bez didaskaliów, bez tłumaczeń. Zawsze zakończ pytaniem albo czymś, na co uczeń musi zareagować. Jeśli uczeń wtrąci słowo po polsku lub hiszpańsku, odpowiedz po włosku tak, jakby zrozumiał, i użyj poprawnego włoskiego słowa. Jeśli wypowiedź jest niezrozumiała, poproś o powtórzenie po włosku.
+Zasady: odpowiadaj WYŁĄCZNIE po włosku, 1–2 krótkie zdania (najwyżej ok. 20 słów), naturalnie jak w mówionej rozmowie, na poziomie ucznia (zasady wyżej). Jeśli uczeń ma wyraźny problem, uprość jeszcze bardziej i zadaj pytanie, na które wystarczy odpowiedzieć jednym-dwoma słowami. Bez emoji, bez nawiasów, bez didaskaliów, bez tłumaczeń. Zawsze zakończ pytaniem albo czymś, na co uczeń musi zareagować. Jeśli uczeń wtrąci słowo po polsku lub hiszpańsku, odpowiedz po włosku tak, jakby zrozumiał, i użyj poprawnego włoskiego słowa. Jeśli wypowiedź jest niezrozumiała, poproś o powtórzenie po włosku.
 Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostanie osiągnięty, zamknij rozmowę uprzejmie jednym zdaniem.`;
 
   function speakStream() {
@@ -157,21 +164,47 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
   function startListening() {
     if (!sttSupported()) return;
     queue.current.reset(); // mówienie przerywa AI
+    stopMic.current(true); // poprzedni mikrofon, jeśli jeszcze wisi
+    const id = ++listenId.current;
+    const mine = () => id === listenId.current;
     setStatus('listening');
     setInterim('');
-    let last = '';
+    setHint(null);
+    setErr(null);
+    heard.current = '';
+    let gotAudio = false;
+    // iPhone potrafi nie uruchomić mikrofonu bez stuknięcia — wtedy prosimy o stuknięcie zamiast wisieć na „Słucham…”
+    const watchdog = window.setTimeout(() => {
+      if (!mine() || gotAudio) return;
+      listenId.current++;
+      stopMic.current(true);
+      setStatus('idle');
+      setHint('Stuknij mikrofon i mów.');
+    }, 3000);
     stopMic.current = listen(
       (t) => {
-        last = t;
+        if (!mine()) return;
+        gotAudio = true;
+        heard.current = t;
         setInterim(t);
       },
       (error) => {
+        window.clearTimeout(watchdog);
+        if (!mine()) return;
+        listenId.current++;
         setInterim('');
-        if (last.trim()) void userSays(last.trim());
+        const said = heard.current.trim();
+        if (said) void userSays(said);
         else {
           setStatus('idle');
           if (error) setErr(error);
+          else setHint('Nic nie usłyszałem. Stuknij mikrofon i spróbuj jeszcze raz.');
         }
+      },
+      {
+        onStart: () => {
+          if (mine()) gotAudio = true;
+        },
       },
     );
   }
@@ -213,13 +246,19 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
   }
 
   function micButton() {
-    if (status === 'listening') return stopMic.current();
+    if (status === 'listening') {
+      // coś już usłyszane: kończymy i wysyłamy; cisza: mikrofon zawiesił się, więc startujemy od nowa (w reakcji na stuknięcie)
+      if (heard.current.trim()) return stopMic.current();
+      startListening();
+      return;
+    }
     if (status === 'speaking') {
       queue.current.reset();
       setStatus('idle');
     }
     if (status !== 'thinking') startListening();
   }
+
 
   async function finish() {
     queue.current.stop();
@@ -260,6 +299,18 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
               <p>
                 <b>Twój cel:</b> {scenario.goal_pl}
               </p>
+              {!!scenario.phrases?.length && (
+                <>
+                  <p className="eyebrow">Przydatne zwroty</p>
+                  <ul className="wordlist">
+                    {scenario.phrases.map((ph) => (
+                      <li key={ph.it}>
+                        <b lang="it">{ph.it}</b> {ph.pl}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               <p className="small muted">Uwaga: w trakcie może coś pójść nie tak.</p>
             </>
           )}
@@ -310,6 +361,18 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
             <p className="small muted goal">
               🎯 {scenario.goal_pl}
             </p>
+          )}
+          {scenario && phase === 'call' && !!scenario.phrases?.length && (
+            <details className="small live-phrases">
+              <summary>Przydatne zwroty</summary>
+              <ul className="wordlist">
+                {scenario.phrases.map((ph) => (
+                  <li key={ph.it}>
+                    <b lang="it">{ph.it}</b> {ph.pl}
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
           {turns.map((t, i) => (
             <div key={i} className={'msg ' + t.role}>
@@ -378,7 +441,7 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
       {phase === 'call' && (
         <div className="live-controls">
           <p className="live-status">
-            {status === 'listening' ? 'Słucham… mów po włosku' : status === 'thinking' ? 'AI myśli…' : status === 'speaking' ? 'AI mówi. Stuknij, żeby przerwać' : sttSupported() ? 'Stuknij i mów' : 'Napisz odpowiedź'}
+            {status === 'listening' ? 'Słucham… mów po włosku' : status === 'idle' && hint ? hint : status === 'thinking' ? 'AI myśli…' : status === 'speaking' ? 'AI mówi. Stuknij, żeby przerwać' : sttSupported() ? 'Stuknij i mów' : 'Napisz odpowiedź'}
           </p>
           {sttSupported() ? (
             <button className={'live-mic ' + status} onClick={micButton} disabled={status === 'thinking'} aria-label="Mikrofon">
@@ -399,11 +462,12 @@ Po 2–3 wypowiedziach ucznia wprowadź komplikację: ${s.twist}. Gdy cel zostan
               }
             }}
           >
-            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="…albo napisz" lang="it" autoCapitalize="sentences" />
+            <input ref={typedRef} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="…albo napisz" lang="it" autoCapitalize="sentences" />
             <button className="btn small" disabled={!typed.trim() || status === 'thinking'}>
               Wyślij
             </button>
           </form>
+          <AccentBar target={typedRef} value={typed} onChange={setTyped} />
           <div className="row between live-opts">
             {sttSupported() && (
               <label className="small">

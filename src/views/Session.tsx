@@ -14,6 +14,7 @@ import { aiAvailable, ask, askJson, langHint, learnerContext, learnerLine } from
 import { knowsSpanish } from '../engine/profile';
 import type { ActivityKind } from '../engine/progress';
 import { Note } from '../components/Note';
+import { AccentBar } from '../components/AccentBar';
 import { TEMP_CARDS } from './aiTasks';
 import { EmptyState } from './EmptyState';
 import { saveMilestoneResult } from '../lib/review';
@@ -36,12 +37,31 @@ const ACT: Record<SessionKind, ActivityKind> = { rev: 'rev', new: 'new', quick: 
 const TITLE: Record<SessionKind, string> = {
   rev: 'Powtórki',
   new: 'Nowa lekcja',
-  quick: 'Szybkie 5 minut',
+  quick: 'Szybka sesja',
   weak: 'Słabe punkty',
   test: 'Test tygodniowy',
   placement: 'Test na start',
   milestone: 'Kamień milowy',
 };
+
+/** Włoski tekst do odsłuchania po odpowiedzi — każde ćwiczenie ma głos, ale tylko na stuknięcie */
+export function answerAudio(card: Card, task: Task): string {
+  switch (task.mode) {
+    case 'cloze':
+    case 'order':
+    case 'sentence':
+    case 'dict':
+      return card.exIt ?? card.it;
+    case 'cjMc':
+    case 'cjType':
+      return card.forms?.[task.person ?? 0] ?? card.it;
+    case 'gMc':
+    case 'gType':
+      return card.gap ? card.gap.replace('___', card.it) : card.it;
+    default:
+      return card.it;
+  }
+}
 
 export interface Answer extends CheckResult {
   given: string;
@@ -69,6 +89,7 @@ export function SessionView({ kind, unitId, presetTasks, weakIds, onClose, onSta
     for (const t of queue.slice(idx, idx + 4)) {
       const c = course.cards.get(t.cardId) ?? TEMP_CARDS.get(t.cardId);
       if (!c) continue;
+      texts.push(answerAudio(c, t));
       if (c.kind === 'cj' && c.forms) texts.push(c.forms.join(', '));
       else if (c.kind === 'g' && c.gap) texts.push(c.gap.replace('___', c.it));
       else if (c.kind !== 'tr') texts.push(c.it);
@@ -234,7 +255,7 @@ export function SessionView({ kind, unitId, presetTasks, weakIds, onClose, onSta
         ) : (
           <Exercise card={card} task={task} course={course.cards} rate={rate} disabled={!!ans} onAnswer={onAnswer} />
         )}
-        {ans && <Feedback a={ans} card={card} rate={rate} unitTitles={course.unitTitles} cards={course.cards} />}
+        {ans && <Feedback a={ans} card={card} audio={answerAudio(card, task)} rate={rate} unitTitles={course.unitTitles} cards={course.cards} />}
       </div>
       {ans && (
         <Footer>
@@ -311,15 +332,15 @@ function Speaker({ text, rate, big }: { text: string; rate: number; big?: boolea
 
 function Intro({ card, rate, onNext, onKnow }: { card: Card; rate: number; onNext: () => void; onKnow: () => void }) {
   const showEs = useApp((s) => s.progress.settings.showEsHint);
-  useEffect(() => {
-    if (card.kind !== 'tr') void speak(card.kind === 'cj' ? card.forms!.join(', ') : card.it, rate);
-  }, [card, rate]);
   return (
     <div className="intro">
       <p className="eyebrow">{card.kind === 'cj' ? `Odmiana · ${card.tense}` : card.kind === 'tr' ? `Most ES→IT · ${card.rule}` : card.kind === 'ff' ? 'Fałszywy przyjaciel' : card.kind === 'g' ? 'Gramatyka' : 'Nowe'}</p>
       {card.kind === 'cj' ? (
         <>
-          <h2 className="word">{card.it}</h2>
+          <div className="row">
+            <h2 className="word">{card.it}</h2>
+            <Speaker text={card.forms!.join(', ')} rate={rate} />
+          </div>
           <p className="trans">{card.pl}</p>
           <table className="conj">
             <tbody>
@@ -339,18 +360,27 @@ function Intro({ card, rate, onNext, onKnow }: { card: Card; rate: number; onNex
         <>
           <p className="es big">{card.es}</p>
           <p className="arrow">↓ {card.rule}</p>
-          <h2 className="word">{card.it}</h2>
+          <div className="row">
+            <h2 className="word">{card.it}</h2>
+            <Speaker text={card.it} rate={rate} />
+          </div>
           <p className="trans">{card.pl}</p>
         </>
       ) : card.kind === 'g' ? (
         <>
-          <h2 className="prompt">{card.gap!.replace('___', card.it)}</h2>
+          <div className="row">
+            <h2 className="prompt">{card.gap!.replace('___', card.it)}</h2>
+            <Speaker text={card.gap!.replace('___', card.it)} rate={rate} />
+          </div>
           <p className="trans">{card.pl}</p>
           <p className="trap">{card.why}</p>
         </>
       ) : card.kind === 'ff' ? (
         <>
-          <h2 className="word">{card.it}</h2>
+          <div className="row">
+            <h2 className="word">{card.it}</h2>
+            <Speaker text={card.it} rate={rate} />
+          </div>
           <p className="trans">= {card.pl}</p>
           <p className="trap">
             Uwaga: hiszpańskie <i>{card.es}</i> znaczy „{card.trapPl}”
@@ -418,8 +448,8 @@ function Exercise(p: ExProps) {
   if (m === 'mcPl') return <MC {...p} prompt={card.pl} correct={card.it} options={distractors(card, p.course, 'it')} label="Wybierz po włosku" />;
   const syn = m === 'typePl' || m === 'speak' ? synonymsFor(card, p.course.values()) : [];
   if (m === 'typePl')
-    return <Typed {...p} label="Napisz po włosku" prompt={card.pl} expected={card.it} es={[card.es]} synonyms={syn} audioAfter={card.it} />;
-  if (m === 'speak') return <Typed {...p} label="Powiedz na głos po włosku" prompt={card.pl} expected={card.it} es={[card.es]} synonyms={syn} mic audioAfter={card.it} />;
+    return <Typed {...p} label="Napisz po włosku" prompt={card.pl} expected={card.it} es={[card.es]} synonyms={syn} />;
+  if (m === 'speak') return <Typed {...p} label="Powiedz na głos po włosku" prompt={card.pl} expected={card.it} es={[card.es]} synonyms={syn} mic />;
   if (m === 'article') {
     const { article, core } = splitArticle(card.it);
     const opts = ['il', 'lo', "l'", 'la', 'i', 'gli', 'le'];
@@ -428,7 +458,7 @@ function Exercise(p: ExProps) {
   if (m === 'cloze') {
     const target = clozeTarget(card)!;
     const sentence = card.exIt!.replace(target, '_____');
-    return <Typed {...p} label="Uzupełnij lukę" prompt={sentence} sub={card.exPl} expected={target} es={[card.es]} audioAfter={card.exIt} />;
+    return <Typed {...p} label="Uzupełnij lukę" prompt={sentence} sub={card.exPl} expected={target} es={[card.es]} />;
   }
   if (m === 'dict') {
     const text = card.exIt ?? card.it;
@@ -441,15 +471,15 @@ function Exercise(p: ExProps) {
     const prompt = `${PERSONS[i]} · ${card.it}`;
     const sub = `${card.pl}${card.tense && card.tense !== 'presente' ? ` · ${card.tense}` : ''}`;
     if (m === 'cjMc')
-      return <MC {...p} prompt={prompt} sub={sub} correct={correct} options={shuffle(card.forms!.filter((f) => f !== correct)).slice(0, 3)} label="Wybierz formę" tag="odmiana" />;
-    return <Typed {...p} label="Odmień czasownik" prompt={prompt} sub={sub} expected={correct} es={card.esForms ? [card.esForms[i]] : []} kind="conj" audioAfter={correct} />;
+      return <MC {...p} prompt={prompt} audio={card.it} sub={sub} correct={correct} options={shuffle(card.forms!.filter((f) => f !== correct)).slice(0, 3)} label="Wybierz formę" tag="odmiana" />;
+    return <Typed {...p} label="Odmień czasownik" prompt={prompt} promptAudio={card.it} sub={sub} expected={correct} es={card.esForms ? [card.esForms[i]] : []} kind="conj" />;
   }
   if (m === 'trMc') return <MC {...p} prompt={card.es} sub={`hiszp. → włoski · ${card.rule}`} correct={card.it} options={distractors(card, p.course, 'it')} label="Przełóż z hiszpańskiego" />;
-  if (m === 'trType') return <Typed {...p} label="Przełóż z hiszpańskiego" prompt={card.es} sub={card.pl} expected={card.it} es={[card.es]} audioAfter={card.it} />;
+  if (m === 'trType') return <Typed {...p} label="Przełóż z hiszpańskiego" prompt={card.es} sub={card.pl} expected={card.it} es={[card.es]} />;
   if (m === 'ffMc')
-    return <MC {...p} prompt={card.it} correct={card.pl} options={[card.trapPl!, ...distractors(card, p.course, 'pl', 2)]} label="Co to znaczy po włosku?" tag="hiszpański" />;
+    return <MC {...p} prompt={card.it} audio={card.it} correct={card.pl} options={[card.trapPl!, ...distractors(card, p.course, 'pl', 2)]} label="Co to znaczy po włosku?" tag="hiszpański" />;
   if (m === 'gMc') return <MC {...p} prompt={card.gap!} sub={card.pl} correct={card.it} options={card.options!.filter((o) => o !== card.it)} label="Uzupełnij lukę" tag={gramTag(card.it)} />;
-  if (m === 'gType') return <Typed {...p} label="Uzupełnij lukę" prompt={card.gap!} sub={card.pl} expected={card.it} forceTag={gramTag(card.it)} audioAfter={card.gap!.replace('___', card.it)} />;
+  if (m === 'gType') return <Typed {...p} label="Uzupełnij lukę" prompt={card.gap!} sub={card.pl} expected={card.it} forceTag={gramTag(card.it)} />;
   if (m === 'sentence') return <SentenceEx {...p} />;
   if (m === 'ffType') return <Typed {...p} label="Napisz po włosku" prompt={card.pl} expected={card.it} es={[card.es]} />;
   return null;
@@ -462,9 +492,6 @@ function MC(
   const [opts] = useState(() => (p.all ? [p.correct, ...p.options].sort() : shuffle([p.correct, ...p.options.slice(0, 3)])));
   const [picked, setPicked] = useState<string | null>(null);
   const t0 = useRef(Date.now());
-  useEffect(() => {
-    if (p.audio && !p.prompt) void speak(p.audio, p.rate);
-  }, [p.audio, p.prompt, p.rate]);
   const choose = (o: string) => {
     if (picked) return;
     setPicked(o);
@@ -477,7 +504,6 @@ function MC(
       expected: p.correct,
       given: o,
     });
-    if (p.audio && p.prompt) void speak(p.audio, p.rate);
   };
   return (
     <div>
@@ -490,6 +516,7 @@ function MC(
       ) : (
         <div className="center">
           <Speaker text={p.audio!} rate={p.rate} big />
+          <p className="small muted">Stuknij głośnik, żeby odsłuchać</p>
         </div>
       )}
       {p.sub && <p className="muted">{p.sub}</p>}
@@ -509,8 +536,6 @@ function MC(
   );
 }
 
-const ACCENTS = ['à', 'è', 'é', 'ì', 'ò', 'ù', '’'];
-
 function Typed(
   p: ExProps & {
     label: string;
@@ -520,8 +545,10 @@ function Typed(
     es?: string[];
     kind?: 'conj' | 'listen';
     mic?: boolean;
+    /** nagranie jest treścią pytania (dyktando) — duży głośnik zamiast tekstu */
     audioFirst?: string;
-    audioAfter?: string;
+    /** włoski tekst w poleceniu (np. bezokolicznik), do odsłuchania obok niego */
+    promptAudio?: string;
     synonyms?: string[];
     forceTag?: ErrorTag;
   },
@@ -532,9 +559,8 @@ function Typed(
   const stopRef = useRef<() => void>(() => {});
   const t0 = useRef(Date.now());
   useEffect(() => {
-    if (p.audioFirst) void speak(p.audioFirst, p.rate);
     inp.current?.focus();
-  }, [p.audioFirst, p.rate]);
+  }, []);
 
   const submit = () => {
     if (p.disabled) return;
@@ -555,19 +581,6 @@ function Typed(
     const slow = Date.now() - t0.current > 15000;
     const rating = (r.ok && r.rating === 3 && slow ? 2 : r.rating) as Rating;
     p.onAnswer({ ...r, rating: r.ok && !slow && r.rating === 3 && (Date.now() - t0.current) < 4000 ? 4 : rating, given: val, words });
-    if (p.audioAfter) void speak(p.audioAfter, p.rate);
-  };
-  const insert = (ch: string) => {
-    const el = inp.current;
-    if (!el) return setVal((v) => v + ch);
-    const s = el.selectionStart ?? val.length;
-    const e = el.selectionEnd ?? val.length;
-    const nv = val.slice(0, s) + ch + val.slice(e);
-    setVal(nv);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(s + ch.length, s + ch.length);
-    });
   };
   const mic = () => {
     if (listening) return stopRef.current();
@@ -580,7 +593,17 @@ function Typed(
   return (
     <div>
       <p className="eyebrow">{p.label}</p>
-      {p.prompt ? <h2 className="prompt">{p.prompt}</h2> : <div className="center"><Speaker text={p.audioFirst!} rate={p.rate} big /></div>}
+      {p.prompt ? (
+        <div className="row">
+          <h2 className="prompt">{p.prompt}</h2>
+          {p.promptAudio && <Speaker text={p.promptAudio} rate={p.rate} />}
+        </div>
+      ) : (
+        <div className="center">
+          <Speaker text={p.audioFirst!} rate={p.rate} big />
+          <p className="small muted">Stuknij głośnik, żeby odsłuchać</p>
+        </div>
+      )}
       {p.sub && <p className="muted">{p.sub}</p>}
       {!!p.synonyms?.length && <p className="small muted">Pasuje kilka włoskich słów, każde zaliczę.</p>}
       <form
@@ -613,13 +636,7 @@ function Typed(
       </form>
       {!p.disabled && (
         <>
-          <div className="accents">
-            {ACCENTS.map((a) => (
-              <button key={a} type="button" onClick={() => insert(a)}>
-                {a}
-              </button>
-            ))}
-          </div>
+          <AccentBar target={inp} value={val} onChange={setVal} />
           {p.mic && !sttSupported() && <p className="muted small">Mikrofon niedostępny tutaj. Możesz użyć dyktowania z klawiatury telefonu (ustaw język włoski).</p>}
           <div className="sess-foot inline">
             <button className="btn ghost" type="button" onClick={() => p.onAnswer({ ok: false, rating: 1, tags: [p.kind === 'conj' ? 'odmiana' : p.kind === 'listen' ? 'ze słuchu' : 'słownictwo'], expected: p.expected, given: '' })}>
@@ -647,7 +664,6 @@ function Order(p: ExProps) {
     const given = built.map((i) => bank[i].w).join(' ');
     const r = check(given, p.card.exIt!, { kind: 'order' });
     p.onAnswer({ ...r, given });
-    void speak(p.card.exIt!, p.rate);
   };
   return (
     <div>
@@ -675,7 +691,7 @@ function Order(p: ExProps) {
   );
 }
 
-function Feedback({ a, card, rate, unitTitles, cards }: { a: Answer; card: Card; rate: number; unitTitles: string[]; cards: Map<string, Card> }) {
+function Feedback({ a, card, audio, rate, unitTitles, cards }: { a: Answer; card: Card; audio: string; rate: number; unitTitles: string[]; cards: Map<string, Card> }) {
   const [why, setWhy] = useState<string | null>(null);
   // „prawie dobrze” tylko przy rzeczywistej niedoskonałości (akcent, literówka, wymowa), nie za wolną, ale trafną odpowiedź
   const almost = a.ok && (a.tags.length > 0 || (a.rating === 2 && !!a.note));
@@ -717,10 +733,19 @@ function Feedback({ a, card, rate, unitTitles, cards }: { a: Answer; card: Card;
         </p>
       )}
       {!a.ok && a.tags.length > 0 && <p className="small">Typ błędu: {a.tags.map((t) => TAG_LABEL[t]).join(', ')}</p>}
-      {card.kind === 'v' && card.exIt && !a.ok && (
-        <p className="small">
-          {card.exIt} <Speaker text={card.exIt} rate={rate} />
-        </p>
+      <div className="row fb-audio">
+        <span className="small">
+          Posłuchaj: <i lang="it">{audio}</i>
+        </span>
+        <Speaker text={audio} rate={rate} />
+      </div>
+      {card.kind === 'v' && card.exIt && card.exIt !== audio && !a.ok && (
+        <div className="row fb-audio">
+          <span className="small" lang="it">
+            {card.exIt}
+          </span>
+          <Speaker text={card.exIt} rate={rate} />
+        </div>
       )}
       {!a.ok && aiAvailable() && !why && (
         <button className="btn link" onClick={explain} disabled={busy}>
@@ -846,7 +871,6 @@ function SentenceEx(p: ExProps) {
 
   const finish = (a: Answer) => {
     p.onAnswer(a);
-    void speak(card.exIt!, p.rate);
   };
 
   const submit = async () => {
@@ -922,6 +946,7 @@ function SentenceEx(p: ExProps) {
               </button>
             )}
           </div>
+          {!p.disabled && phase !== 'checking' && <AccentBar target={inp} value={val} onChange={setVal} />}
           {!p.disabled && (
             <div className="sess-foot inline">
               <button className="btn ghost" onClick={() => finish({ ok: false, rating: 1, tags: ['słownictwo'], expected: card.exIt!, given: '' })}>
